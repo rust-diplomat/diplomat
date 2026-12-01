@@ -345,26 +345,35 @@ impl ItemGenContext<'_, '_> {
     /// back as-is.
     fn gen_out_type(&self, ty: &hir::OutType, refs: &RefFormatter) -> Option<OutTypeInfo> {
         match ty {
-            Type::Opaque(path) if !path.is_optional() => {
+            Type::Opaque(path) => {
                 let opaque = format!(
                     "{}{}",
                     self.fmt_type_path(path.tcx_id.into()),
                     refs.fmt_type_args(&path.lifetimes)
                 );
-                Some(match path.owner {
-                    MaybeOwn::Own => OutTypeInfo {
-                        ty: format!("crate::DiplomatBox<{opaque}>"),
-                        abi_ty: format!("*mut {opaque}"),
-                        convert: Some(Convert::Box),
-                    },
-                    MaybeOwn::Borrow(borrow) => OutTypeInfo {
-                        ty: format!(
+                let optional = path.is_optional();
+                let (ty, abi_ty, kind) = match path.owner {
+                    MaybeOwn::Own => (
+                        format!("crate::DiplomatBox<{opaque}>"),
+                        format!("*mut {opaque}"),
+                        ConvertKind::Box,
+                    ),
+                    MaybeOwn::Borrow(borrow) => (
+                        format!(
                             "{}{opaque}",
                             refs.fmt_ref(&borrow.lifetime, borrow.mutability)
                         ),
-                        abi_ty: format!("{} {opaque}", fmt_ptr(borrow.mutability)),
-                        convert: Some(Convert::Ref(borrow.mutability)),
+                        format!("{} {opaque}", fmt_ptr(borrow.mutability)),
+                        ConvertKind::Ref(borrow.mutability),
+                    ),
+                };
+                Some(OutTypeInfo {
+                    ty: match optional {
+                        true => format!("Option<{ty}>"),
+                        false => ty,
                     },
+                    abi_ty,
+                    convert: Some(Convert { kind, optional }),
                 })
             }
             ty => {
@@ -396,19 +405,31 @@ impl ItemGenContext<'_, '_> {
         };
         let name = &param.name;
         let (ty, abi_ty, arg, runtime_type) = match &param.ty {
-            Type::Opaque(path) if !path.is_optional() && call_only(&path.owner.lifetime) => {
+            Type::Opaque(path) if call_only(&path.owner.lifetime) => {
                 let opaque = format!(
                     "{}{}",
                     self.fmt_type_path(path.tcx_id.into()),
                     refs.fmt_type_args(&path.lifetimes)
                 );
                 let reference = refs.fmt_ref(&path.owner.lifetime, path.owner.mutability);
-                (
-                    format!("{reference}{opaque}"),
-                    format!("{} {opaque}", fmt_ptr(path.owner.mutability)),
-                    name.to_string(),
-                    None,
-                )
+                let ty = format!("{reference}{opaque}");
+                let ptr = fmt_ptr(path.owner.mutability);
+                let abi_ty = format!("{ptr} {opaque}");
+                if path.is_optional() {
+                    // `None` crosses the ABI as a null pointer
+                    let null = match path.owner.mutability {
+                        Mutability::Mutable => "null_mut",
+                        Mutability::Immutable => "null",
+                    };
+                    (
+                        format!("Option<{ty}>"),
+                        abi_ty,
+                        format!("{name}.map_or(core::ptr::{null}(), |{name}| {name} as {ptr} _)"),
+                        None,
+                    )
+                } else {
+                    (ty, abi_ty, name.to_string(), None)
+                }
             }
             Type::Slice(Slice::Str(Some(lifetime), encoding)) if call_only(lifetime) => {
                 let (ty, elem, bytes) = match encoding {
@@ -644,7 +665,13 @@ impl<'a> RefFormatter<'a> {
 }
 
 /// How the safe method turns an opaque pointer from the library into its return type
-enum Convert {
+struct Convert {
+    kind: ConvertKind,
+    /// Whether the library returns `Option<_>`, with `None` as a null pointer
+    optional: bool,
+}
+
+enum ConvertKind {
     /// A `Box<Opaque>`, owned by a `DiplomatBox`
     Box,
     /// A borrowed opaque
@@ -654,20 +681,31 @@ enum Convert {
 impl Convert {
     /// Why the conversion is safe
     fn safety(&self) -> &'static str {
-        match self {
-            Convert::Box => "`Box` returns are never null, and the caller owns them.",
-            Convert::Ref(_) => {
+        match (&self.kind, self.optional) {
+            (ConvertKind::Box, false) => "`Box` returns are never null, and the caller owns them.",
+            (ConvertKind::Box, true) => {
+                "`Box` returns are null for `None`, and the caller owns them."
+            }
+            (ConvertKind::Ref(_), false) => {
                 "Borrowed returns are never null, and live as long as the signature says."
+            }
+            (ConvertKind::Ref(_), true) => {
+                "Borrowed returns are null for `None`, and live as long as the signature says."
             }
         }
     }
 
     /// The conversion applied to the pointer `expr`
     fn apply(&self, expr: &str) -> String {
-        match self {
-            Convert::Box => format!("crate::DiplomatBox::from_raw({expr})"),
-            Convert::Ref(Mutability::Immutable) => format!("&*{expr}"),
-            Convert::Ref(Mutability::Mutable) => format!("&mut *{expr}"),
+        match (&self.kind, self.optional) {
+            (ConvertKind::Box, false) => format!("crate::DiplomatBox::from_raw({expr})"),
+            (ConvertKind::Box, true) => format!(
+                "core::ptr::NonNull::new({expr}).map(|ptr| crate::DiplomatBox::from_raw(ptr.as_ptr()))"
+            ),
+            (ConvertKind::Ref(Mutability::Immutable), false) => format!("&*{expr}"),
+            (ConvertKind::Ref(Mutability::Mutable), false) => format!("&mut *{expr}"),
+            (ConvertKind::Ref(Mutability::Immutable), true) => format!("{expr}.as_ref()"),
+            (ConvertKind::Ref(Mutability::Mutable), true) => format!("{expr}.as_mut()"),
         }
     }
 }
@@ -937,7 +975,7 @@ mod test {
                             unimplemented!()
                         }
 
-                        /// Skipped: optional opaques are not supported yet
+                        /// `None` is passed as a null pointer
                         pub fn optional(a: Option<&Other>) {
                             unimplemented!()
                         }
@@ -1106,6 +1144,45 @@ mod test {
         };
         insta::assert_snapshot!(gen_type(module.clone(), "Foo"));
         insta::assert_snapshot!("lifetimes_covariant", gen_type(module, "Bar"));
+    }
+
+    #[test]
+    fn test_optional_opaques() {
+        insta::assert_snapshot!(gen_type(
+            quote! {
+                #[diplomat::bridge]
+                mod ffi {
+                    #[diplomat::opaque]
+                    struct Bar(i32);
+
+                    #[diplomat::opaque_mut]
+                    struct Foo(Bar);
+
+                    impl Foo {
+                        pub fn new() -> Option<Box<Foo>> {
+                            unimplemented!()
+                        }
+
+                        pub fn bar<'a>(&'a self) -> Option<&'a Bar> {
+                            unimplemented!()
+                        }
+
+                        pub fn bar_mut<'a>(&'a mut self) -> Option<&'a mut Bar> {
+                            unimplemented!()
+                        }
+
+                        pub fn try_bar<'a>(&'a self) -> Result<Option<&'a Bar>, ()> {
+                            unimplemented!()
+                        }
+
+                        pub fn take(&self, bar: Option<&Bar>) -> bool {
+                            unimplemented!()
+                        }
+                    }
+                }
+            },
+            "Foo"
+        ));
     }
 
     #[test]

@@ -8,6 +8,17 @@ pub struct OpaqueThinIter<'a> {
     _lifetimes: core::marker::PhantomData<crate::Invariant<'a>>,
 }
 
+impl<'a> OpaqueThinIter<'a> {
+    pub fn next(&'a mut self) -> Option<&'a crate::OpaqueThin> {
+        // Safety: Borrowed returns are null for `None`, and live as long as the signature says.
+        unsafe { OpaqueThinIter_next(self).as_ref() }
+    }
+}
+
+extern "C" {
+    fn OpaqueThinIter_next<'a>(this: *mut OpaqueThinIter<'a>) -> *const crate::OpaqueThin;
+}
+
 // Safety: `OpaqueThinIter_destroy` frees a `Box<OpaqueThinIter>` returned by the library.
 unsafe impl<'a> crate::DiplomatOpaque for OpaqueThinIter<'a> {
     unsafe fn destroy(ptr: *mut Self) {
