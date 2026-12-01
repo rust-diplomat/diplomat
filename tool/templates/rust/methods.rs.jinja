@@ -1,7 +1,7 @@
-{%- if !methods.is_empty() %}
+{%- for block in impls %}
 
-impl {{ ty_name }} {
-{%- for m in methods %}
+{{ block.header }} {
+{%- for m in block.methods %}
 {{ m.docs }}    pub fn {{ m.name }}{{ m.generics }}({{ m.params|join(", ") }}){% if let Some(ret) = m.ret %} -> {{ ret }}{% endif %}{{ m.where_clause }} {
 {%- for line in m.safety %}
         // Safety: {{ line }}
@@ -23,10 +23,14 @@ impl {{ ty_name }} {
     }
 {% endfor -%}
 }
+{%- endfor %}
+{%- if !impls.is_empty() %}
 
 extern "C" {
-{%- for m in methods %}
-    fn {{ m.abi_name }}({{ m.abi_params|join(", ") }}){% if let Some(ret) = m.abi_ret %} -> {{ ret }}{% endif %};
+{%- for block in impls %}
+{%- for m in block.methods %}
+    fn {{ m.abi_name }}{{ m.abi_generics }}({{ m.abi_params|join(", ") }}){% if let Some(ret) = m.abi_ret %} -> {{ ret }}{% endif %};
+{%- endfor %}
 {%- endfor %}
 }
 {%- endif %}

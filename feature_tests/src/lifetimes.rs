@@ -39,9 +39,11 @@ pub mod ffi {
     use diplomat_runtime::DiplomatUnvalidatedUtf16;
 
     #[diplomat::opaque]
+    #[diplomat::covariant]
     pub struct Foo<'a>(&'a DiplomatUnvalidatedUtf8);
 
     #[diplomat::opaque]
+    #[diplomat::covariant]
     #[diplomat::transparent_convert]
     pub struct Bar<'b, 'a: 'b>(&'b Foo<'a>);
 

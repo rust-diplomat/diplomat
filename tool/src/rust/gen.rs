@@ -15,7 +15,7 @@ use diplomat_core::hir::{
     TypeId,
 };
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
 /// The context used for generating a particular type
@@ -34,6 +34,8 @@ pub(super) struct UsedRuntimeTypes {
     pub result: Cell<bool>,
     /// `DiplomatOpaque` and `DiplomatBox`
     pub opaque: Cell<bool>,
+    /// `Invariant`, for opaques with lifetime parameters
+    pub invariant: Cell<bool>,
 }
 
 impl UsedRuntimeTypes {
@@ -52,7 +54,10 @@ impl ItemGenContext<'_, '_> {
         match ty {
             Type::Primitive(prim) => Self::gen_primitive(prim).map(String::from),
             Type::Enum(path) => Some(self.fmt_type_path(path.tcx_id.into())),
-            Type::Struct(path) => Some(self.fmt_type_path(path.id())),
+            // Generated structs have no lifetime parameters
+            Type::Struct(path) if path.lifetimes().lifetimes().len() == 0 => {
+                Some(self.fmt_type_path(path.id()))
+            }
             _ => None,
         }
     }
@@ -88,7 +93,7 @@ impl ItemGenContext<'_, '_> {
                     docs: self.formatter.fmt_docs(&v.docs, "    "),
                 })
                 .collect(),
-            methods: self.gen_methods(id.into(), &def.methods),
+            impls: self.gen_methods(id.into(), 0, &def.methods),
         }
         .to_string()
     }
@@ -117,7 +122,7 @@ impl ItemGenContext<'_, '_> {
             ty_name: self.formatter.fmt_type_name(id.into()),
             docs: self.formatter.fmt_docs(&def.docs, ""),
             fields,
-            methods: self.gen_methods(id.into(), &def.methods),
+            impls: self.gen_methods(id.into(), 0, &def.methods),
         }
         .to_string()
     }
@@ -125,37 +130,100 @@ impl ItemGenContext<'_, '_> {
     pub fn gen_opaque(&self, id: hir::OpaqueId) -> String {
         let def = self.tcx.resolve_opaque(id);
         self.used_types.opaque.set(true);
+        let names: Vec<_> = def
+            .lifetimes
+            .all_lifetimes()
+            .map(|lifetime| format!("'{}", def.lifetimes.fmt_lifetime(lifetime)))
+            .collect();
+        let (generics, anon_generics) = if names.is_empty() {
+            (String::new(), String::new())
+        } else {
+            (
+                format!("<{}>", names.join(", ")),
+                format!("<{}>", vec!["'_"; names.len()].join(", ")),
+            )
+        };
+        // Lifetimes are invariant unless the library promises they can be shortened
+        if !names.is_empty() && !def.covariant {
+            self.used_types.invariant.set(true);
+        }
+        let markers: Vec<_> = names
+            .iter()
+            .map(|name| match def.covariant {
+                true => format!("&{name} ()"),
+                false => format!("crate::Invariant<{name}>"),
+            })
+            .collect();
+        let invariant = match markers.as_slice() {
+            [marker] => marker.clone(),
+            markers => format!("({})", markers.join(", ")),
+        };
         OpaqueTemplate {
             ty_name: self.formatter.fmt_type_name(id.into()),
             docs: self.formatter.fmt_docs(&def.docs, ""),
+            generics,
+            anon_generics,
+            invariant,
             dtor_abi_name: def.dtor_abi_name.as_str(),
-            methods: self.gen_methods(id.into(), &def.methods),
+            impls: self.gen_methods(id.into(), names.len(), &def.methods),
         }
         .to_string()
     }
 
-    fn gen_methods(&self, self_id: TypeId, methods: &[hir::Method]) -> Vec<MethodInfo> {
-        methods
+    /// Groups the methods by `impl` block, in order of first appearance. `num_lifetimes`
+    /// is the number of lifetime parameters of the type.
+    fn gen_methods(
+        &self,
+        self_id: TypeId,
+        num_lifetimes: usize,
+        methods: &[hir::Method],
+    ) -> Vec<ImplBlock> {
+        let mut impls: Vec<ImplBlock> = vec![];
+        for (header, method) in methods
             .iter()
             .filter(|m| !m.attrs.disable)
-            .filter_map(|m| self.gen_method(self_id, m))
-            .collect()
+            .filter_map(|m| self.gen_method(self_id, num_lifetimes, m))
+        {
+            match impls.iter_mut().find(|block| block.header == header) {
+                Some(block) => block.methods.push(method),
+                None => impls.push(ImplBlock {
+                    header,
+                    methods: vec![method],
+                }),
+            }
+        }
+        impls
     }
 
-    fn gen_method(&self, self_id: TypeId, method: &hir::Method) -> Option<MethodInfo> {
+    /// Lowers a method, along with the header of the `impl` block it goes in.
+    fn gen_method(
+        &self,
+        self_id: TypeId,
+        num_lifetimes: usize,
+        method: &hir::Method,
+    ) -> Option<(String, MethodInfo)> {
         let mut params = vec![];
         let mut abi_params = vec![];
         let mut args = vec![];
 
-        // A returned borrow is tied to the inputs by its lifetime, so the signature
-        // spells out every lifetime instead of relying on elision.
-        let returns_borrow = returns_borrow(method);
-        if returns_borrow && self_has_lifetimes(method) {
-            // The generated type has no lifetime parameters to tie the borrow to
+        // When a borrow is returned, or a type has lifetime parameters, the signature
+        // spells out every lifetime instead of relying on elision, so that it ties
+        // the result to the inputs exactly as the library does.
+        let explicit = returns_borrow(method) || mentions_opaque_lifetimes(method);
+        if explicit && self_struct_has_lifetimes(method) {
+            // The generated struct has no lifetime parameters to tie the borrow to
             return None;
         }
-        let refs = RefFormatter {
-            env: returns_borrow.then_some(&method.lifetime_env),
+        let refs = RefFormatter::new(explicit.then_some(&method.lifetime_env));
+
+        let ty_name = self.formatter.fmt_type_name(self_id);
+        // Lifetimes declared by the `impl` block rather than by the method
+        let mut impl_lifetimes = BTreeSet::new();
+        let mut header = if num_lifetimes == 0 {
+            format!("impl {ty_name}")
+        } else {
+            // Methods without a `self` of the type don't use its lifetimes
+            format!("impl {ty_name}<{}>", vec!["'_"; num_lifetimes].join(", "))
         };
 
         if let Some(param_self) = &method.param_self {
@@ -163,9 +231,27 @@ impl ItemGenContext<'_, '_> {
                 SelfType::Opaque(path) => {
                     let reference = refs.fmt_ref(&path.owner.lifetime, path.owner.mutability);
                     params.push(format!("{reference}self"));
-                    let ty_name = self.formatter.fmt_type_name(self_id);
+                    let self_ty = format!("{ty_name}{}", refs.fmt_type_args(&path.lifetimes));
+                    if num_lifetimes > 0 {
+                        // `self` is `Self`, so its lifetimes are the `impl` block's
+                        impl_lifetimes.extend(path.lifetimes.lifetimes().filter_map(|lifetime| {
+                            match lifetime {
+                                MaybeStatic::NonStatic(lifetime) => Some(lifetime),
+                                MaybeStatic::Static => None,
+                            }
+                        }));
+                        let names: Vec<_> = impl_lifetimes
+                            .iter()
+                            .map(|lifetime| refs.fmt_lifetime(&MaybeStatic::NonStatic(*lifetime)))
+                            .collect();
+                        header = if names.is_empty() {
+                            format!("impl {self_ty}")
+                        } else {
+                            format!("impl<{}> {self_ty}", names.join(", "))
+                        };
+                    }
                     let ptr = fmt_ptr(path.owner.mutability);
-                    abi_params.push(format!("this: {ptr} {ty_name}"));
+                    abi_params.push(format!("this: {ptr} {self_ty}"));
                     args.push("self".to_string());
                 }
                 SelfType::Struct(_) | SelfType::Enum(_) => {
@@ -234,13 +320,14 @@ impl ItemGenContext<'_, '_> {
             self.used_types.mark(ty);
         }
 
-        let (generics, where_clause) = refs.fmt_generics();
-        Some(MethodInfo {
+        let (generics, where_clause) = refs.fmt_generics(&impl_lifetimes);
+        let method = MethodInfo {
             docs: self.formatter.fmt_docs(&method.docs, "    "),
             name: method.name.to_string(),
             abi_name: method.abi_name.to_string(),
             generics,
             where_clause,
+            abi_generics: refs.fmt_abi_generics(),
             params,
             abi_params,
             call,
@@ -249,7 +336,8 @@ impl ItemGenContext<'_, '_> {
             abi_ret,
             opaque_ret,
             result,
-        })
+        };
+        Some((header, method))
     }
 
     /// Lowers a type returned by the library. An opaque comes back as a pointer that
@@ -257,9 +345,12 @@ impl ItemGenContext<'_, '_> {
     /// back as-is.
     fn gen_out_type(&self, ty: &hir::OutType, refs: &RefFormatter) -> Option<OutTypeInfo> {
         match ty {
-            // The generated type has no lifetime parameters, so it cannot hold on to a borrow
-            Type::Opaque(path) if !path.is_optional() && path.lifetimes.lifetimes().len() == 0 => {
-                let opaque = self.fmt_type_path(path.tcx_id.into());
+            Type::Opaque(path) if !path.is_optional() => {
+                let opaque = format!(
+                    "{}{}",
+                    self.fmt_type_path(path.tcx_id.into()),
+                    refs.fmt_type_args(&path.lifetimes)
+                );
                 Some(match path.owner {
                     MaybeOwn::Own => OutTypeInfo {
                         ty: format!("crate::DiplomatBox<{opaque}>"),
@@ -287,9 +378,11 @@ impl ItemGenContext<'_, '_> {
         }
     }
 
-    /// Lowers a parameter of the safe method. Borrowed parameters are only supported
-    /// when the borrow cannot outlive the call, i.e. when its lifetime is not in
-    /// `storable` (see [`storable_lifetimes`]) and is not `'static`.
+    /// Lowers a parameter of the safe method. When lifetimes are left to elision,
+    /// borrowed parameters are only supported when the borrow cannot outlive the
+    /// call, i.e. when its lifetime is not in `storable` (see [`storable_lifetimes`])
+    /// and is not `'static`. When they are spelled out, the signature says how long
+    /// the borrow must live.
     fn gen_param(
         &self,
         param: &hir::Param,
@@ -297,17 +390,18 @@ impl ItemGenContext<'_, '_> {
         refs: &RefFormatter,
     ) -> Option<ParamInfo> {
         let call_only = |lifetime: &MaybeStatic<Lifetime>| match lifetime {
+            _ if refs.env.is_some() => true,
             MaybeStatic::Static => false,
             MaybeStatic::NonStatic(lifetime) => !storable.contains(lifetime),
         };
         let name = &param.name;
         let (ty, abi_ty, arg, runtime_type) = match &param.ty {
-            Type::Opaque(path)
-                if !path.is_optional()
-                    && path.lifetimes.lifetimes().len() == 0
-                    && call_only(&path.owner.lifetime) =>
-            {
-                let opaque = self.fmt_type_path(path.tcx_id.into());
+            Type::Opaque(path) if !path.is_optional() && call_only(&path.owner.lifetime) => {
+                let opaque = format!(
+                    "{}{}",
+                    self.fmt_type_path(path.tcx_id.into()),
+                    refs.fmt_type_args(&path.lifetimes)
+                );
                 let reference = refs.fmt_ref(&path.owner.lifetime, path.owner.mutability);
                 (
                     format!("{reference}{opaque}"),
@@ -391,13 +485,33 @@ fn returns_borrow(method: &hir::Method) -> bool {
     }
 }
 
-/// Whether the type of `self` has lifetime parameters
-fn self_has_lifetimes(method: &hir::Method) -> bool {
-    match method.param_self.as_ref().map(|p| &p.ty) {
-        Some(SelfType::Opaque(path)) => path.lifetimes.lifetimes().len() > 0,
-        Some(SelfType::Struct(path)) => path.lifetimes.lifetimes().len() > 0,
-        _ => false,
+/// Whether an opaque with lifetime parameters appears in the signature
+fn mentions_opaque_lifetimes(method: &hir::Method) -> bool {
+    fn has_lifetimes<P: TyPosition>(ty: &Type<P>) -> bool {
+        matches!(ty, Type::Opaque(path) if path.lifetimes.lifetimes().len() > 0)
     }
+    let in_self = matches!(
+        method.param_self.as_ref().map(|p| &p.ty),
+        Some(SelfType::Opaque(path)) if path.lifetimes.lifetimes().len() > 0
+    );
+    let in_params = method.params.iter().any(|param| has_lifetimes(&param.ty));
+    let in_output = match &method.output {
+        ReturnType::Infallible(SuccessType::OutType(ty)) => has_lifetimes(ty),
+        ReturnType::Fallible(ok, err) => {
+            matches!(ok, SuccessType::OutType(ty) if has_lifetimes(ty))
+                || err.as_ref().is_some_and(has_lifetimes)
+        }
+        _ => false,
+    };
+    in_self || in_params || in_output
+}
+
+/// Whether `self` is a struct with lifetime parameters
+fn self_struct_has_lifetimes(method: &hir::Method) -> bool {
+    matches!(
+        method.param_self.as_ref().map(|p| &p.ty),
+        Some(SelfType::Struct(path)) if path.lifetimes.lifetimes().len() > 0
+    )
 }
 
 /// The raw pointer an opaque reference crosses the ABI as
@@ -408,22 +522,44 @@ fn fmt_ptr(mutability: Mutability) -> &'static str {
     }
 }
 
-/// Formats the references in a method signature. With an `env`, every reference
-/// names its lifetime and the method declares them all; without one, lifetimes are
-/// left to elision.
+/// Formats the lifetimes in a method signature. With an `env`, every reference
+/// and type names its lifetimes, and the method declares the ones it uses; without
+/// one, lifetimes are left to elision.
 struct RefFormatter<'a> {
     env: Option<&'a LifetimeEnv>,
+    /// The lifetimes named so far
+    used: RefCell<BTreeSet<Lifetime>>,
+    /// The lifetimes named in type parameters, which the `extern "C"` declaration
+    /// needs too
+    in_types: RefCell<BTreeSet<Lifetime>>,
 }
 
-impl RefFormatter<'_> {
+impl<'a> RefFormatter<'a> {
+    fn new(env: Option<&'a LifetimeEnv>) -> Self {
+        RefFormatter {
+            env,
+            used: Default::default(),
+            in_types: Default::default(),
+        }
+    }
+
+    /// `'a` or `'static`, or `'_` when lifetimes are left to elision
+    fn fmt_lifetime(&self, lifetime: &MaybeStatic<Lifetime>) -> String {
+        match (self.env, lifetime) {
+            (None, _) => "'_".into(),
+            (Some(_), MaybeStatic::Static) => "'static".into(),
+            (Some(env), MaybeStatic::NonStatic(lifetime)) => {
+                self.used.borrow_mut().insert(*lifetime);
+                format!("'{}", env.fmt_lifetime(lifetime))
+            }
+        }
+    }
+
     /// `&`, `&mut `, `&'a ` or `&'a mut `
     fn fmt_ref(&self, lifetime: &MaybeStatic<Lifetime>, mutability: Mutability) -> String {
-        let lifetime = match (self.env, lifetime) {
-            (None, _) => String::new(),
-            (Some(_), MaybeStatic::Static) => "'static ".into(),
-            (Some(env), MaybeStatic::NonStatic(lifetime)) => {
-                format!("'{} ", env.fmt_lifetime(lifetime))
-            }
+        let lifetime = match self.env {
+            None => String::new(),
+            Some(_) => format!("{} ", self.fmt_lifetime(lifetime)),
         };
         match mutability {
             Mutability::Mutable => format!("&{lifetime}mut "),
@@ -431,21 +567,41 @@ impl RefFormatter<'_> {
         }
     }
 
+    /// The lifetime parameters of a type, e.g. `<'a, 'static>`
+    fn fmt_type_args(&self, lifetimes: &hir::Lifetimes) -> String {
+        if lifetimes.lifetimes().len() == 0 {
+            return String::new();
+        }
+        let names: Vec<_> = lifetimes
+            .lifetimes()
+            .map(|lifetime| {
+                if let MaybeStatic::NonStatic(lifetime) = lifetime {
+                    self.in_types.borrow_mut().insert(lifetime);
+                }
+                self.fmt_lifetime(&lifetime)
+            })
+            .collect();
+        format!("<{}>", names.join(", "))
+    }
+
     /// The method's lifetime parameters, e.g. `<'a, 'b>`, and the bounds between
-    /// them, e.g. ` where 'b: 'a`
-    fn fmt_generics(&self) -> (String, String) {
+    /// them, e.g. ` where 'b: 'a`. Leaves out the lifetimes `outer` declares.
+    fn fmt_generics(&self, outer: &BTreeSet<Lifetime>) -> (String, String) {
         let Some(env) = self.env else {
             return Default::default();
         };
+        let used = &*self.used.borrow();
         let names: Vec<_> = env
             .all_lifetimes()
+            .filter(|lifetime| used.contains(lifetime) && !outer.contains(lifetime))
             .map(|lifetime| format!("'{}", env.fmt_lifetime(lifetime)))
             .collect();
         let bounds: Vec<_> = env
             .all_lifetimes()
+            .filter(|lifetime| used.contains(lifetime))
             .flat_map(|shorter| {
                 env.all_longer_lifetimes(shorter)
-                    .filter(move |&longer| longer != shorter)
+                    .filter(move |&longer| longer != shorter && used.contains(&longer))
                     .map(move |longer| {
                         format!(
                             "'{}: '{}",
@@ -466,6 +622,24 @@ impl RefFormatter<'_> {
             format!(" where {}", bounds.join(", "))
         };
         (generics, where_clause)
+    }
+
+    /// The lifetime parameters of the `extern "C"` declaration: those named in its
+    /// types. References become raw pointers there, so their lifetimes go away.
+    fn fmt_abi_generics(&self) -> String {
+        let Some(env) = self.env else {
+            return String::new();
+        };
+        let in_types = self.in_types.borrow();
+        if in_types.is_empty() {
+            return String::new();
+        }
+        let names: Vec<_> = env
+            .all_lifetimes()
+            .filter(|lifetime| in_types.contains(lifetime))
+            .map(|lifetime| format!("'{}", env.fmt_lifetime(lifetime)))
+            .collect();
+        format!("<{}>", names.join(", "))
     }
 }
 
@@ -568,6 +742,8 @@ struct MethodInfo {
     generics: String,
     /// The bounds between those lifetimes
     where_clause: String,
+    /// The lifetime parameters of the `extern "C"` declaration
+    abi_generics: String,
     /// The parameters of the safe method, including `self`
     params: Vec<String>,
     /// The parameters of the `extern "C"` declaration
@@ -586,13 +762,21 @@ struct MethodInfo {
     result: Option<ResultInfo>,
 }
 
+/// An `impl` block, e.g. `impl Foo` or `impl<'a> Foo<'a>`. A type with lifetime
+/// parameters can need several, since each method's `self` names its own lifetimes.
+struct ImplBlock {
+    /// E.g. `impl<'a> Foo<'a>`
+    header: String,
+    methods: Vec<MethodInfo>,
+}
+
 #[derive(Template)]
 #[template(path = "rust/enum.rs.jinja", escape = "none")]
 struct EnumTemplate<'a> {
     ty_name: Cow<'a, str>,
     docs: String,
     variants: Vec<EnumVariant>,
-    methods: Vec<MethodInfo>,
+    impls: Vec<ImplBlock>,
 }
 
 struct EnumVariant {
@@ -607,7 +791,7 @@ struct StructTemplate<'a> {
     ty_name: Cow<'a, str>,
     docs: String,
     fields: Vec<StructField>,
-    methods: Vec<MethodInfo>,
+    impls: Vec<ImplBlock>,
 }
 
 struct StructField {
@@ -621,8 +805,15 @@ struct StructField {
 struct OpaqueTemplate<'a> {
     ty_name: Cow<'a, str>,
     docs: String,
+    /// The lifetime parameters, e.g. `<'a, 'b>`
+    generics: String,
+    /// As many elided lifetimes, e.g. `<'_, '_>`
+    anon_generics: String,
+    /// One marker per lifetime parameter: `crate::Invariant<'a>`, or `&'a ()` for
+    /// `#[diplomat::covariant]` types
+    invariant: String,
     dtor_abi_name: &'a str,
-    methods: Vec<MethodInfo>,
+    impls: Vec<ImplBlock>,
 }
 
 #[cfg(test)]
@@ -699,7 +890,7 @@ mod test {
                             unimplemented!()
                         }
 
-                        /// Skipped: the returned opaque borrows from `self`
+                        /// The returned opaque borrows from `self`
                         pub fn view<'a>(&'a self) -> Box<MyView<'a>> {
                             unimplemented!()
                         }
@@ -751,19 +942,19 @@ mod test {
                             unimplemented!()
                         }
 
-                        /// Skipped: the opaque parameter has lifetimes
+                        /// The opaque parameter has lifetimes
                         pub fn view<'a>(v: &MyView<'a>) {
                             unimplemented!()
                         }
                     }
 
                     impl<'a> MyView<'a> {
-                        /// Skipped: the library may keep `s` in `self`
+                        /// The library may keep `s` in `self`
                         pub fn keep(&self, s: &'a DiplomatStr) {
                             unimplemented!()
                         }
 
-                        /// Skipped: `'b` outlives `'a`, so the library may keep `s` in `self`
+                        /// `'b` outlives `'a`, so the library may keep `s` in `self`
                         pub fn keep_longer<'b: 'a>(&self, s: &'b DiplomatStr) {
                             unimplemented!()
                         }
@@ -819,7 +1010,7 @@ mod test {
                             unimplemented!()
                         }
 
-                        /// Skipped: the returned opaque borrows from `self`
+                        /// The returned opaque borrows from `self`
                         pub fn view<'a>(&'a self) -> Result<Box<MyView<'a>>, ()> {
                             unimplemented!()
                         }
@@ -872,7 +1063,7 @@ mod test {
                 }
 
                 impl<'a> MyView<'a> {
-                    /// Skipped: `MyView` has lifetimes
+                    /// `MyView` has lifetimes
                     pub fn bar<'b>(&'b self) -> &'b Bar {
                         unimplemented!()
                     }
@@ -881,6 +1072,40 @@ mod test {
         };
         insta::assert_snapshot!(gen_type(module.clone(), "Foo"));
         insta::assert_snapshot!("borrowed_returns_view", gen_type(module, "MyView"));
+    }
+
+    #[test]
+    fn test_lifetimes() {
+        let module = quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                /// Invariant: not marked `#[diplomat::covariant]`
+                #[diplomat::opaque]
+                struct Foo<'a>(&'a DiplomatStr);
+
+                #[diplomat::opaque]
+                #[diplomat::covariant]
+                struct Bar<'b, 'a: 'b>(&'b Foo<'a>);
+
+                impl<'a> Foo<'a> {
+                    pub fn new(x: &'a DiplomatStr) -> Box<Self> {
+                        unimplemented!()
+                    }
+
+                    pub fn get_bar<'b>(&'b self) -> Box<Bar<'b, 'a>> {
+                        unimplemented!()
+                    }
+                }
+
+                impl<'b, 'a: 'b> Bar<'b, 'a> {
+                    pub fn foo(&'b self) -> &'b Foo<'a> {
+                        unimplemented!()
+                    }
+                }
+            }
+        };
+        insta::assert_snapshot!(gen_type(module.clone(), "Foo"));
+        insta::assert_snapshot!("lifetimes_covariant", gen_type(module, "Bar"));
     }
 
     #[test]

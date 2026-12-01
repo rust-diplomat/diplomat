@@ -162,6 +162,10 @@ impl<T: DiplomatOpaque> Drop for DiplomatBox<T> {
     }
 }
 
+/// Makes an opaque invariant in `'a`: the library does not say whether a longer or
+/// shorter lifetime would also do.
+pub(crate) type Invariant<'a> = fn(&'a ()) -> &'a ();
+
 /// A `&[T]` as it crosses the ABI. Only lives for the duration of a call.
 #[repr(C)]
 pub(crate) struct DiplomatSlice<T> {

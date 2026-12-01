@@ -3,21 +3,34 @@ source: tool/src/rust/gen.rs
 expression: "gen_type(module, \"MyView\")"
 ---
 #[repr(C)]
-pub struct MyView {
+pub struct MyView<'a> {
     // Lives in the library's memory, so it is only ever reached through `&`, `&mut`
     // or `DiplomatBox`. Not `Send`, `Sync` or `Unpin`: the library does not say
     // whether that would be safe.
     _private: [u8; 0],
     _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
+    _lifetimes: core::marker::PhantomData<crate::Invariant<'a>>,
+}
+
+impl<'a> MyView<'a> {
+    /// `MyView` has lifetimes
+    pub fn bar<'b>(&'b self) -> &'b crate::Bar where 'a: 'b {
+        // Safety: Borrowed returns are never null, and live as long as the signature says.
+        unsafe { &*MyView_bar(self) }
+    }
+}
+
+extern "C" {
+    fn MyView_bar<'a>(this: *const MyView<'a>) -> *const crate::Bar;
 }
 
 // Safety: `MyView_destroy` frees a `Box<MyView>` returned by the library.
-unsafe impl crate::DiplomatOpaque for MyView {
+unsafe impl<'a> crate::DiplomatOpaque for MyView<'a> {
     unsafe fn destroy(ptr: *mut Self) {
         MyView_destroy(ptr)
     }
 }
 
 extern "C" {
-    fn MyView_destroy(this: *mut MyView);
+    fn MyView_destroy(this: *mut MyView<'_>);
 }

@@ -486,6 +486,7 @@ impl AttributeInfo {
                         || seg == "demo"
                         || seg == "docs"
                         || seg == "include"
+                        || seg == "covariant"
                     {
                         // diplomat-tool reads these, not diplomat::bridge.
                         // throw them away so rustc doesn't complain about unknown attributes
@@ -829,7 +830,7 @@ macro_rules! expose_attrs {
     }
 }
 
-expose_attrs! {opaque, opaque_mut, attr, demo, docs, config, include, skip_private_items}
+expose_attrs! {opaque, opaque_mut, covariant, attr, demo, docs, config, include, skip_private_items}
 
 #[cfg(test)]
 mod tests {

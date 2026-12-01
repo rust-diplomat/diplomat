@@ -1,5 +1,6 @@
 ---
 source: core/src/hir/elision.rs
+assertion_line: 480
 expression: tcx
 ---
 TypeContext {
@@ -762,6 +763,7 @@ TypeContext {
                 optioned: false,
                 results: [],
             },
+            covariant: false,
         },
     ],
     enums: [],

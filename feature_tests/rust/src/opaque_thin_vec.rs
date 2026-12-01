@@ -13,6 +13,11 @@ impl OpaqueThinVec {
         unsafe { crate::DiplomatBox::from_raw(OpaqueThinVec_create(crate::DiplomatSlice::new(a), crate::DiplomatSlice::new(b), crate::DiplomatSlice::new(c))) }
     }
 
+    pub fn iter<'a>(&'a self) -> crate::DiplomatBox<crate::OpaqueThinIter<'a>> {
+        // Safety: `Box` returns are never null, and the caller owns them.
+        unsafe { crate::DiplomatBox::from_raw(OpaqueThinVec_iter(self)) }
+    }
+
     pub fn len(&self) -> usize {
         unsafe { OpaqueThinVec_len(self) }
     }
@@ -20,6 +25,7 @@ impl OpaqueThinVec {
 
 extern "C" {
     fn OpaqueThinVec_create(a: crate::DiplomatSlice<i32>, b: crate::DiplomatSlice<f32>, c: crate::DiplomatSlice<u8>) -> *mut crate::OpaqueThinVec;
+    fn OpaqueThinVec_iter<'a>(this: *const OpaqueThinVec) -> *mut crate::OpaqueThinIter<'a>;
     fn OpaqueThinVec_len(this: *const OpaqueThinVec) -> usize;
 }
 

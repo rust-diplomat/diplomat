@@ -54,6 +54,7 @@ declared_types:
       dtor_abi_name:
         - Whitespacingtest_destroy
         - ~
+      covariant: false
 declared_traits: {}
 declared_functions:
   ? - newlines_test
