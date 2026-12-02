@@ -48,10 +48,10 @@ if (result.is_ok()) {
 |----------------------------------------|-------------------|
 |           `&[Primitive]`               |`diplomat::span<const Primitive>`|
 |           `&mut[Primitive]`            |`diplomat::span<Primitive>`|
-|`&str` or `&DiplomatStr` or `DiplomatStrSlice` or `DiplomatUtf8StrSlice`|`std::string_view`|
-|`&DiplomatStr16` or `DiplomatStr16Slice`|`std::u16string_view`|
-|`&[&str] or &[DiplomatStrSlice]` or `&[DiplomatUtf8StrSlice]`|`diplomat::span<diplomat::string_view_for_slice>`|
-|`&[DiplomatStr16Slice]`|`diplomat::span<diplomat::u16string_view_for_slice>`|
+|`&str` or `&DiplomatUnvalidatedUtf8` or `DiplomatUnvalidatedUtf8Slice` or `DiplomatValidUtf8Slice`|`std::string_view`|
+|`&DiplomatUnvalidatedUtf16` or `DiplomatUnvalidatedUtf16Slice`|`std::u16string_view`|
+|`&[&str] or &[DiplomatUnvalidatedUtf8Slice]` or `&[DiplomatValidUtf8Slice]`|`diplomat::span<diplomat::string_view_for_slice>`|
+|`&[DiplomatUnvalidatedUtf16Slice]`|`diplomat::span<diplomat::u16string_view_for_slice>`|
 
 #### `diplomat::span`
 All slices are stored in the `diplomat::span` struct. For C++17, this is the `std::span` struct. Otherwise, it is implemented in diplomat with the following rough structure:

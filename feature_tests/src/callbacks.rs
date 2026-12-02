@@ -171,7 +171,9 @@ pub mod ffi {
         }
 
         #[diplomat::attr(kotlin, disable)]
-        pub fn test_str_conversion<'a>(t: impl Fn() -> Result<DiplomatStrSlice<'a>, FFIError>) {
+        pub fn test_str_conversion<'a>(
+            t: impl Fn() -> Result<DiplomatUnvalidatedUtf8Slice<'a>, FFIError>,
+        ) {
             let str = t().expect("Could not get string.");
             let str = String::from_utf8(str.to_vec()).unwrap();
             assert_eq!(str, "Slice conversion test string");

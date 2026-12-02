@@ -61,14 +61,14 @@ mod ffi {
         f: diplomat_runtime::support::Callback<()>,
     ) {
         let f = move |arg0: i32, arg1: &str| unsafe {
-            let arg1: diplomat_runtime::DiplomatUtf8StrSlice = arg1.into();
+            let arg1: diplomat_runtime::DiplomatValidUtf8Slice = arg1.into();
             let _ = &f;
             std::mem::transmute::<
                 unsafe extern "C" fn(*mut c_void, ...) -> (),
                 unsafe extern "C" fn(
                     *const c_void,
                     i32,
-                    diplomat_runtime::DiplomatUtf8StrSlice,
+                    diplomat_runtime::DiplomatValidUtf8Slice,
                 ) -> (),
             >(f.run_callback)(f.data, arg0, arg1)
                 .into()

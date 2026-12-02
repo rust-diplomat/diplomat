@@ -1,7 +1,10 @@
 #[diplomat::bridge]
 pub mod ffi {
     use crate::result::ffi::ErrorEnum;
-    use diplomat_runtime::{DiplomatStr, DiplomatStr16Slice, DiplomatStrSlice, DiplomatWrite};
+    use diplomat_runtime::{
+        DiplomatUnvalidatedUtf16Slice, DiplomatUnvalidatedUtf8, DiplomatUnvalidatedUtf8Slice,
+        DiplomatWrite,
+    };
     use std::fmt::Write as _;
 
     #[diplomat::opaque_mut]
@@ -10,7 +13,9 @@ pub mod ffi {
 
     impl MyString {
         #[diplomat::attr(auto, constructor)]
-        pub fn new(#[diplomat::attr(auto, default_value = 'T')] v: &DiplomatStr) -> Box<MyString> {
+        pub fn new(
+            #[diplomat::attr(auto, default_value = 'T')] v: &DiplomatUnvalidatedUtf8,
+        ) -> Box<MyString> {
             Box::new(Self(String::from_utf8(v.to_owned()).unwrap()))
         }
 
@@ -20,23 +25,23 @@ pub mod ffi {
         }
 
         #[diplomat::cfg(supports=owned_slices)]
-        pub fn new_owned(v: Box<DiplomatStr>) -> Box<MyString> {
+        pub fn new_owned(v: Box<DiplomatUnvalidatedUtf8>) -> Box<MyString> {
             Box::new(Self(String::from_utf8(v.into()).unwrap()))
         }
 
         #[diplomat::attr(dotnet, disable)]
-        pub fn new_from_first(v: &[DiplomatStrSlice]) -> Box<MyString> {
+        pub fn new_from_first(v: &[DiplomatUnvalidatedUtf8Slice]) -> Box<MyString> {
             Box::new(Self(core::str::from_utf8(v[0].into()).unwrap().into()))
         }
 
         #[diplomat::attr(dotnet, disable)]
-        pub fn new_from_utf16(v: &[DiplomatStr16Slice]) -> Box<MyString> {
+        pub fn new_from_utf16(v: &[DiplomatUnvalidatedUtf16Slice]) -> Box<MyString> {
             let first: &[u16] = v[0].into();
             Box::new(Self(String::from_utf16(first).unwrap()))
         }
 
         #[diplomat::attr(auto, setter = "str")]
-        pub fn set_str(&mut self, new_str: &DiplomatStr) {
+        pub fn set_str(&mut self, new_str: &DiplomatUnvalidatedUtf8) {
             self.0 = String::from_utf8(new_str.to_owned()).unwrap();
         }
 
@@ -55,7 +60,7 @@ pub mod ffi {
             let _ = write;
         }
 
-        pub fn borrow<'a>(&'a self) -> DiplomatStrSlice<'a> {
+        pub fn borrow<'a>(&'a self) -> DiplomatUnvalidatedUtf8Slice<'a> {
             AsRef::<[u8]>::as_ref(&self.0).into()
         }
 

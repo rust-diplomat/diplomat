@@ -75,9 +75,9 @@ the same way only when that opaque is opted into
 `#[diplomat::attr(dotnet, manually_disposable)]`.
 
 In accessor position a string-shaped parameter is always `string`, even for
-`&DiplomatStr` (which is `byte[]` everywhere else, zero-copy and unvalidated). A property
+`&DiplomatUnvalidatedUtf8` (which is `byte[]` everywhere else, zero-copy and unvalidated). A property
 cannot have one type for reading and another for writing, and every other backend already
-maps `&DiplomatStr` to its string type — `std::string_view` in C++/Nanobind, `String` in
+maps `&DiplomatUnvalidatedUtf8` to its string type — `std::string_view` in C++/Nanobind, `String` in
 Dart, `string` in JS. Parameters outside accessors keep the zero-copy `byte[]` shape.
 
 `#[diplomat::rename]` is applied after case conversion, so its value is used verbatim
@@ -197,10 +197,10 @@ stays alive and its source edges remain reachable and validated through P/Invoke
 The backend supports both UTF-8 and UTF-16 strings, zero-copy wherever the C# and Rust
 representations line up:
 
-* `&DiplomatStr16` params and returns: a C# `string` is already a flat UTF-16 buffer, so
+* `&DiplomatUnvalidatedUtf16` params and returns: a C# `string` is already a flat UTF-16 buffer, so
   these are always zero-copy — pinned directly with `fixed` (or, if the return value
   borrows it, via `ReadOnlyMemory<char>` + the same pinning holder slices use).
-* `&DiplomatStr` params and returns (unvalidated UTF-8 — Rust places no validity
+* `&DiplomatUnvalidatedUtf8` params and returns (unvalidated UTF-8 — Rust places no validity
   requirement on the caller): treated exactly like `&[u8]`, so these are also zero-copy —
   `byte[]` / `ReadOnlyMemory<byte>` pinned directly, no transcoding.
 * `&str` params (validated UTF-8 — Rust requires the caller to guarantee well-formed
@@ -209,7 +209,7 @@ representations line up:
   `Diplomat.Utf8.Clone(...)` helper rather than inlined, so it stays visible in the
   generated source instead of hiding inside generic marshalling.
 
-A borrowed string or slice return (`&'a str` / `&'a DiplomatStr` / `&'a DiplomatStr16` /
+A borrowed string or slice return (`&'a str` / `&'a DiplomatUnvalidatedUtf8` / `&'a DiplomatUnvalidatedUtf16` /
 `&'a [u8]` / `&'a [u32]`) surfaces as `DiplomatBorrowedSpan<T>` — a zero-copy view over
 memory Rust still owns, rooted with managed source-handle edges. It validates those sources
 before every raw access and implements `IDisposable` to release its edges. It intentionally
@@ -221,7 +221,7 @@ An owned `Box<[u8]>` return surfaces as `RustVec` — it owns the native allocat
 `IDisposable`, and offers the same `WithSpan(...)` / `Clone()` shape as
 `DiplomatBorrowedSpan<T>` (it deliberately avoids `MemoryManager<T>` for the same reason:
 `GetSpan()`'s result wouldn't keep the owner alive). Other owned string/slice returns
-(`Box<str>`, `Box<[T]>` for `T` other than `u8`) and `&[&str]` (`&[DiplomatStrSlice]`)
+(`Box<str>`, `Box<[T]>` for `T` other than `u8`) and `&[&str]` (`&[DiplomatUnvalidatedUtf8Slice]`)
 parameters aren't supported yet.
 
 ## Examples

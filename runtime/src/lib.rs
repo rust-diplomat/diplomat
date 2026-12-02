@@ -11,10 +11,10 @@
 //! - **Option and Result**: [`DiplomatResult<T, E>`] (FFI-safe `Result`) and [`DiplomatOption<T>`] (type alias for [`DiplomatResult<T, ()>`]).
 //! - **Slices**: [`DiplomatSlice<'a, T>`] (`&'a [T]`), [`DiplomatSliceMut<'a, T>`] (`&'a mut [T]`), and [`DiplomatOwnedSlice<T>`] (`Box<[T]>`).
 //! - **String input**: These all map to appropriate string types across FFI. See "String types" below
-//!    - Unvalidated UTF-8: [`DiplomatStrSlice<'a>`] (`&'a [u8]`), [`DiplomatOwnedStrSlice`] (`Box<[u8]>`)
-//!    - Unvalidated UTF-16: [`DiplomatStr16Slice<'a>`] (`&'a [u16]`), [`DiplomatOwnedStr16Slice`]  (`Box<[u16]>`)
-//!    - Validated UTF-8: [`DiplomatUtf8StrSlice<'a>`] (`&'a str`), [`DiplomatOwnedUtf8StrSlice`] (`Box<str>`)
-//!    - Unvalidated stringy DSTs: [`DiplomatStr`] (`[u8]`), [`DiplomatStr16`] (`[u16]`), for convenient use with `&` and `Box` as function parameters.
+//!    - Unvalidated UTF-8: [`DiplomatUnvalidatedUtf8Slice<'a>`] (`&'a [u8]`), [`DiplomatOwnedUnvalidatedUtf8Slice`] (`Box<[u8]>`)
+//!    - Unvalidated UTF-16: [`DiplomatUnvalidatedUtf16Slice<'a>`] (`&'a [u16]`), [`DiplomatOwnedUnvalidatedUtf16Slice`]  (`Box<[u16]>`)
+//!    - Validated UTF-8: [`DiplomatValidUtf8Slice<'a>`] (`&'a str`), [`DiplomatOwnedValidUtf8Slice`] (`Box<str>`)
+//!    - Unvalidated stringy DSTs: [`DiplomatUnvalidatedUtf8`] (`[u8]`), [`DiplomatUnvalidatedUtf16`] (`[u16]`), for convenient use with `&` and `Box` as function parameters.
 //! - **String output**: [`DiplomatWrite`] and [`DiplomatWrite16`]
 //! - **Primitive buffer output**: [`DiplomatWriteGeneric<T>`]
 //! - **Callbacks**: [`support::Callback<ReturnType>`] (FFI-safe callback handle).
@@ -55,17 +55,17 @@
 //! `Box<[u8]>`. "In structs" / etc refers to where the type is allowed to be used: can it be used as the field of a Diplomat struct,
 //! can/ought it be used in a function parameter, and can it be nested inside a `&[T]` or `DiplomatSlice<T>` (for when you wish to represent types like `&[&str]`).
 //!
-//! | Encoding           | Kind  | Types                       | In structs  | In function parameters      | In `DiplomatSlice`  |
-//! |--------------------|-------|-----------------------------|-------------|-----------------------------|---------------------|
-//! | Unvalidated UTF-8  | Slice | `DiplomatStrSlice`          | ✅          | Prefer `&DiplomatStr`       | ✅                  |
-//! |                    | Owned | `DiplomatOwnedStrSlice`     | ✅          | Prefer `Box<DiplomatStr>`   | ❌                  |
-//! |                    | DST   | `DiplomatStr`               | ❌          | ✅                          | ❌                  |
-//! | Unvalidated UTF-16 | Slice | `DiplomatStr16Slice`        | ✅          | Prefer `&DiplomatStr16`     | ✅                  |
-//! |                    | Owned | `DiplomatOwnedStr16Slice`   | ✅          | Prefer `Box<DiplomatStr16>` | ❌                  |
-//! |                    | DST   | `DiplomatStr16`             | ❌          | ✅                          | ❌                  |
-//! | Validated UTF-8    | Slice | `DiplomatUtf8StrSlice`      | ✅          | Prefer `&str`               | ✅                  |
-//! |                    | Owned | `DiplomatOwnedUtf8StrSlice` | ✅          | Prefer `Box<str>`           | ❌                  |
-//! |                    | DST   | `str`                       | ❌          | ✅                          | ❌                  |
+//! | Encoding           | Kind  | Types                                | In structs  | In function parameters                  | In `DiplomatSlice`  |
+//! |--------------------|-------|--------------------------------------|-------------|-----------------------------------------|---------------------|
+//! | Unvalidated UTF-8  | Slice | `DiplomatUnvalidatedUtf8Slice`       | ✅          | Prefer `&DiplomatUnvalidatedUtf8`       | ✅                  |
+//! |                    | Owned | `DiplomatOwnedUnvalidatedUtf8Slice`  | ✅          | Prefer `Box<DiplomatUnvalidatedUtf8>`   | ❌                  |
+//! |                    | DST   | `DiplomatUnvalidatedUtf8`            | ❌          | ✅                                      | ❌                  |
+//! | Unvalidated UTF-16 | Slice | `DiplomatUnvalidatedUtf16Slice`      | ✅          | Prefer `&DiplomatUnvalidatedUtf16`      | ✅                  |
+//! |                    | Owned | `DiplomatOwnedUnvalidatedUtf16Slice` | ✅          | Prefer `Box<DiplomatUnvalidatedUtf16>`  | ❌                  |
+//! |                    | DST   | `DiplomatUnvalidatedUtf16`           | ❌          | ✅                                      | ❌                  |
+//! | Validated UTF-8    | Slice | `DiplomatValidUtf8Slice`             | ✅          | Prefer `&str`                           | ✅                  |
+//! |                    | Owned | `DiplomatOwnedValidUtf8Slice`        | ✅          | Prefer `Box<str>`                       | ❌                  |
+//! |                    | DST   | `str`                                | ❌          | ✅                                      | ❌                  |
 //!
 //!
 //!  [book-strings]: https://rust-diplomat.github.io/diplomat/types/slices.html#strings-utf8_strings-and-utf16_strings
@@ -91,14 +91,39 @@ pub use write::{
 };
 mod slices;
 pub use slices::{
-    DiplomatOwnedSlice, DiplomatOwnedStr16Slice, DiplomatOwnedStrSlice, DiplomatOwnedUtf8StrSlice,
-    DiplomatSlice, DiplomatSliceMut, DiplomatStr16Slice, DiplomatStrSlice, DiplomatUtf8StrSlice,
+    DiplomatOwnedSlice, DiplomatOwnedUnvalidatedUtf16Slice, DiplomatOwnedUnvalidatedUtf8Slice,
+    DiplomatOwnedValidUtf8Slice, DiplomatSlice, DiplomatSliceMut, DiplomatUnvalidatedUtf16Slice,
+    DiplomatUnvalidatedUtf8Slice, DiplomatValidUtf8Slice,
 };
 
-// TODO(#958) remove this before 1.0
+// TODO(#958, #1329) remove these before 1.0
 #[doc(hidden)]
-#[deprecated(note = "use DiplomatOwnedUtf8StrSlice instead")]
-pub use DiplomatOwnedUtf8StrSlice as DiplomatOwnedUTF8StrSlice;
+#[deprecated(note = "use DiplomatOwnedUnvalidatedUtf8Slice instead")]
+pub use DiplomatOwnedUnvalidatedUtf8Slice as DiplomatOwnedStrSlice;
+#[doc(hidden)]
+#[deprecated(note = "use DiplomatUnvalidatedUtf16 instead")]
+pub use DiplomatUnvalidatedUtf16 as DiplomatStr16;
+#[doc(hidden)]
+#[deprecated(note = "use DiplomatUnvalidatedUtf16Slice instead")]
+pub use DiplomatUnvalidatedUtf16Slice as DiplomatStr16Slice;
+#[doc(hidden)]
+#[deprecated(note = "use DiplomatUnvalidatedUtf8 instead")]
+pub use DiplomatUnvalidatedUtf8 as DiplomatStr;
+#[doc(hidden)]
+#[deprecated(note = "use DiplomatUnvalidatedUtf8Slice instead")]
+pub use DiplomatUnvalidatedUtf8Slice as DiplomatStrSlice;
+#[doc(hidden)]
+#[deprecated(note = "use DiplomatValidUtf8Slice instead")]
+pub use DiplomatValidUtf8Slice as DiplomatUtf8StrSlice;
+#[doc(hidden)]
+#[deprecated(note = "use DiplomatOwnedUnvalidatedUtf16Slice instead")]
+pub type DiplomatOwnedStr16Slice<'a> = DiplomatOwnedUnvalidatedUtf16Slice;
+#[doc(hidden)]
+#[deprecated(note = "use DiplomatOwnedValidUtf8Slice instead")]
+pub use DiplomatOwnedValidUtf8Slice as DiplomatOwnedUtf8StrSlice;
+#[doc(hidden)]
+#[deprecated(note = "use DiplomatOwnedValidUtf8Slice instead")]
+pub use DiplomatOwnedValidUtf8Slice as DiplomatOwnedUTF8StrSlice;
 mod callback;
 
 /// Types that Diplomat uses internally
@@ -192,12 +217,12 @@ pub type DiplomatChar = u32;
 /// Like [`str`], but unvalidated.
 ///
 /// This is a dynamically sized type (`[u8]`) meant to be used behind `&` or `Box<T>`
-/// in `#[diplomat::bridge]` function inputs (`&DiplomatStr` or `Box<DiplomatStr>`).
+/// in `#[diplomat::bridge]` function inputs (`&DiplomatUnvalidatedUtf8` or `Box<DiplomatUnvalidatedUtf8>`).
 /// It maps to the target language's string type without requiring UTF-8 validation
 /// (if validated UTF-8 is acceptable, standard `&str` or `Box<str>` suffices).
 ///
-/// Because `&DiplomatStr` is not `repr(C)`, it cannot be placed directly in a
-/// Diplomat struct; use [`DiplomatStrSlice`] in structs (or in slices of strings)
+/// Because `&DiplomatUnvalidatedUtf8` is not `repr(C)`, it cannot be placed directly in a
+/// Diplomat struct; use [`DiplomatUnvalidatedUtf8Slice`] in structs (or in slices of strings)
 /// instead.
 ///
 /// # Examples
@@ -209,14 +234,14 @@ pub type DiplomatChar = u32;
 ///     pub struct Foo;
 ///
 ///     impl Foo {
-///         pub fn print(text: &DiplomatStr) {
+///         pub fn print(text: &DiplomatUnvalidatedUtf8) {
 ///             println!("{text:?}");
 ///         }
 ///     }
 ///
-///     // In structs, use `DiplomatStrSlice`:
+///     // In structs, use `DiplomatUnvalidatedUtf8Slice`:
 ///     pub struct MyStruct<'a> {
-///         pub text: DiplomatStrSlice<'a>,
+///         pub text: DiplomatUnvalidatedUtf8Slice<'a>,
 ///     }
 ///
 ///     impl<'a> MyStruct<'a> {
@@ -226,16 +251,16 @@ pub type DiplomatChar = u32;
 ///     }
 /// }
 /// ```
-pub type DiplomatStr = [u8];
+pub type DiplomatUnvalidatedUtf8 = [u8];
 
 /// Like `Wstr`, but unvalidated.
 ///
 /// This is a dynamically sized type (`[u16]`) meant to be used behind `&` or `Box<T>`
-/// in `#[diplomat::bridge]` function inputs (`&DiplomatStr16` or `Box<DiplomatStr16>`).
+/// in `#[diplomat::bridge]` function inputs (`&DiplomatUnvalidatedUtf16` or `Box<DiplomatUnvalidatedUtf16>`).
 /// It maps to the target language's string type without requiring UTF-16 validation.
 ///
-/// Because `&DiplomatStr16` is not `repr(C)`, it cannot be placed directly in a
-/// Diplomat struct; use [`DiplomatStr16Slice`] in structs (or in slices of strings)
+/// Because `&DiplomatUnvalidatedUtf16` is not `repr(C)`, it cannot be placed directly in a
+/// Diplomat struct; use [`DiplomatUnvalidatedUtf16Slice`] in structs (or in slices of strings)
 /// instead.
 ///
 /// # Examples
@@ -247,14 +272,14 @@ pub type DiplomatStr = [u8];
 ///     pub struct Foo;
 ///
 ///     impl Foo {
-///         pub fn print(text: &DiplomatStr16) {
+///         pub fn print(text: &DiplomatUnvalidatedUtf16) {
 ///             println!("{text:?}");
 ///         }
 ///     }
 ///
-///     // In structs, use `DiplomatStr16Slice`:
+///     // In structs, use `DiplomatUnvalidatedUtf16Slice`:
 ///     pub struct MyStruct<'a> {
-///         pub text: DiplomatStr16Slice<'a>,
+///         pub text: DiplomatUnvalidatedUtf16Slice<'a>,
 ///     }
 ///
 ///     impl<'a> MyStruct<'a> {
@@ -264,7 +289,7 @@ pub type DiplomatStr = [u8];
 ///     }
 /// }
 /// ```
-pub type DiplomatStr16 = [u16];
+pub type DiplomatUnvalidatedUtf16 = [u16];
 
 /// Like [`u8`], but interpreted explicitly as a raw byte as opposed to a numerical value.
 ///

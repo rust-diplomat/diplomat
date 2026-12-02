@@ -16,7 +16,7 @@ pub mod ffi {
 
     impl OptionString {
         #[diplomat::demo(default_constructor)]
-        pub fn new<'a>(diplomat_str: &'a DiplomatStr) -> Option<Box<Self>> {
+        pub fn new<'a>(diplomat_str: &'a DiplomatUnvalidatedUtf8) -> Option<Box<Self>> {
             let string = std::str::from_utf8(diplomat_str).ok()?.into();
             Some(Box::new(OptionString(string)))
         }
@@ -28,7 +28,7 @@ pub mod ffi {
         }
 
         #[diplomat::attr(dotnet, disable)]
-        pub fn borrow<'a>(&'a self) -> Option<&'a DiplomatStr> {
+        pub fn borrow<'a>(&'a self) -> Option<&'a DiplomatUnvalidatedUtf8> {
             Some(self.0.as_bytes())
         }
     }
@@ -56,7 +56,7 @@ pub mod ffi {
     #[diplomat::attr(dotnet, disable)]
     #[derive(Debug)]
     pub struct BorrowingOptionStruct<'a> {
-        a: DiplomatOption<&'a DiplomatStr>,
+        a: DiplomatOption<&'a DiplomatUnvalidatedUtf8>,
     }
 
     impl OptionInputStruct {
@@ -227,7 +227,10 @@ pub mod ffi {
         }
 
         #[diplomat::attr(any(not(supports = option), not(any(c, cpp, nanobind))), disable)]
-        pub fn accepts_option_str_slice(arg: Option<&[DiplomatStrSlice]>, sentinel: u8) -> bool {
+        pub fn accepts_option_str_slice(
+            arg: Option<&[DiplomatUnvalidatedUtf8Slice]>,
+            sentinel: u8,
+        ) -> bool {
             assert_eq!(sentinel, 123);
             if let Some([a, _]) = arg {
                 std::str::from_utf8(a).unwrap_or("").contains("string")
@@ -243,7 +246,10 @@ pub mod ffi {
         }
 
         #[diplomat::attr(not(dotnet), disable)]
-        pub fn accepts_option_diplomat_str(arg: Option<&DiplomatStr>, sentinel: u8) -> usize {
+        pub fn accepts_option_diplomat_str(
+            arg: Option<&DiplomatUnvalidatedUtf8>,
+            sentinel: u8,
+        ) -> usize {
             assert_eq!(sentinel, 123);
             arg.map(|a| a.len()).unwrap_or(usize::MAX)
         }

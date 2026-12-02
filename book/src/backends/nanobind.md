@@ -59,10 +59,10 @@ except Exception as e:
 |    Diplomat Type                       |       Python Type      |
 |----------------------------------------|-------------------|
 |           `&[Primitive]`               |`List[Primitive]` or `ndarray((N,), dtype=Primitive)`|
-|`&str` or `&DiplomatStr` or `DiplomatStrSlice` or `DiplomatUtf8StrSlice`|`str`|
-|`&DiplomatStr16` or `DiplomatStr16Slice`|Unsupported|
-|`&[&str] or &[DiplomatStrSlice]` or `&[DiplomatUtf8StrSlice]`|`str`|
-|`&[DiplomatStr16Slice]`|Unsupported|
+|`&str` or `&DiplomatUnvalidatedUtf8` or `DiplomatUnvalidatedUtf8Slice` or `DiplomatValidUtf8Slice`|`str`|
+|`&DiplomatUnvalidatedUtf16` or `DiplomatUnvalidatedUtf16Slice`|Unsupported|
+|`&[&str] or &[DiplomatUnvalidatedUtf8Slice]` or `&[DiplomatValidUtf8Slice]`|`str`|
+|`&[DiplomatUnvalidatedUtf16Slice]`|Unsupported|
 
 Slices in the Nanobind backend are `List` types. Generally, lists are copied on the C++->Python boundary, except for [numpy types](#numpy) and [specialized slice types](#slices-copying-on-the-boundary).
 
