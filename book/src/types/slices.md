@@ -108,8 +108,8 @@ In this table, "Slice" refers to slice types like `&[u8]`, "DST" ([Dynamically s
 | Unvalidated UTF-8  | Slice | `DiplomatStrSlice`          | ✅          | Prefer `&DiplomatStr`       | ✅                  |
 |                    | Owned | `DiplomatOwnedStrSlice`     | ✅          | Prefer `Box<DiplomatStr>`   | ❌                  |
 |                    | DST   | `DiplomatStr`               | ❌          | ✅                          | ❌                  |
-| Unvalidated UTF-16 | Slice | `DiplomatStrSlice`          | ✅          | Prefer `&DiplomatStr16`     | ✅                  |
-|                    | Owned | `DiplomatOwnedStrSlice`     | ✅          | Prefer `Box<DiplomatStr16>` | ❌                  |
+| Unvalidated UTF-16 | Slice | `DiplomatStr16Slice`        | ✅          | Prefer `&DiplomatStr16`     | ✅                  |
+|                    | Owned | `DiplomatOwnedStr16Slice`   | ✅          | Prefer `Box<DiplomatStr16>` | ❌                  |
 |                    | DST   | `DiplomatStr16`             | ❌          | ✅                          | ❌                  |
 | Validated UTF-8    | Slice | `DiplomatUtf8StrSlice`      | ✅          | Prefer `&str`               | ✅                  |
 |                    | Owned | `DiplomatOwnedUtf8StrSlice` | ✅          | Prefer `Box<str>`           | ❌                  |

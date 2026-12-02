@@ -60,8 +60,8 @@
 //! | Unvalidated UTF-8  | Slice | `DiplomatStrSlice`          | ✅          | Prefer `&DiplomatStr`       | ✅                  |
 //! |                    | Owned | `DiplomatOwnedStrSlice`     | ✅          | Prefer `Box<DiplomatStr>`   | ❌                  |
 //! |                    | DST   | `DiplomatStr`               | ❌          | ✅                          | ❌                  |
-//! | Unvalidated UTF-16 | Slice | `DiplomatStrSlice`          | ✅          | Prefer `&DiplomatStr16`     | ✅                  |
-//! |                    | Owned | `DiplomatOwnedStrSlice`     | ✅          | Prefer `Box<DiplomatStr16>` | ❌                  |
+//! | Unvalidated UTF-16 | Slice | `DiplomatStr16Slice`        | ✅          | Prefer `&DiplomatStr16`     | ✅                  |
+//! |                    | Owned | `DiplomatOwnedStr16Slice`   | ✅          | Prefer `Box<DiplomatStr16>` | ❌                  |
 //! |                    | DST   | `DiplomatStr16`             | ❌          | ✅                          | ❌                  |
 //! | Validated UTF-8    | Slice | `DiplomatUtf8StrSlice`      | ✅          | Prefer `&str`               | ✅                  |
 //! |                    | Owned | `DiplomatOwnedUtf8StrSlice` | ✅          | Prefer `Box<str>`           | ❌                  |
@@ -155,7 +155,7 @@ pub use support::AbiCompatibleForWrite as DiplomatAbiCompatible;
 #[deprecated(note = "use support::Callback instead")]
 pub use support::Callback as DiplomatCallback;
 #[doc(hidden)]
-#[deprecated(note = "use support::diplomat_array_write_create instead")]
+#[deprecated(note = "use diplomat_array_write_create instead")]
 pub unsafe extern "C" fn diplomat_simple_write(buf: *mut u8, buf_size: usize) -> DiplomatWrite {
     diplomat_array_write_create(buf, buf_size)
 }
