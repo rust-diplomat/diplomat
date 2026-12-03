@@ -28,7 +28,7 @@ mod ffi {
     #[no_mangle]
     #[allow(deprecated)]
     extern "C" fn Foo_new<'a>(
-        x: diplomat_runtime::DiplomatUtf8StrSlice<'a>,
+        x: diplomat_runtime::DiplomatValidUtf8Slice<'a>,
     ) -> Box<Foo<'a>> {
         let x = x.into();
         Foo::new(x)

@@ -1,5 +1,5 @@
 use proc_macro2::Span;
-use quote::{ToTokens, TokenStreamExt};
+use quote::TokenStreamExt;
 use serde::{Deserialize, Serialize};
 use syn::{spanned::Spanned, Token};
 
@@ -550,11 +550,11 @@ pub enum TypeName {
     Result(Box<TypeName>, Box<TypeName>, StdlibOrDiplomat),
     /// A `DiplomatWrite` (`WriteType::Str`) or `DiplomatWriteGeneric<T>` (`WriteType::Primitive(prim)`) type.
     Write(WriteType),
-    /// A `&DiplomatStr` or `Box<DiplomatStr>` type.
+    /// A `&DiplomatUnvalidatedUtf8` or `Box<DiplomatUnvalidatedUtf8>` type.
     /// Owned strings don't have a lifetime.
     ///
     /// If StdlibOrDiplomat::Stdlib, it's specified using Rust pointer types (&T, Box<T>),
-    /// if StdlibOrDiplomat::Diplomat, it's specified using DiplomatStrSlice, etc
+    /// if StdlibOrDiplomat::Diplomat, it's specified using DiplomatUnvalidatedUtf8Slice, etc
     StrReference(Option<Lifetime>, StringEncoding, StdlibOrDiplomat),
     /// A `&[T]` or `Box<[T]>` type, where `T` is a primitive.
     /// Owned slices don't have a lifetime or mutability.
@@ -566,7 +566,7 @@ pub enum TypeName {
         PrimitiveType,
         StdlibOrDiplomat,
     ),
-    /// `&[DiplomatStrSlice]`, etc. Equivalent to `&[&str]`
+    /// `&[DiplomatUnvalidatedUtf8Slice]`, etc. Equivalent to `&[&str]`
     ///
     /// If StdlibOrDiplomat::Stdlib, it's specified as `&[&DiplomatFoo]`, if StdlibOrDiplomat::Diplomat it's specified
     /// as `DiplomatSlice<&DiplomatFoo>`
@@ -652,25 +652,25 @@ impl StringEncoding {
 
             match self {
                 Self::UnvalidatedUtf8 => {
-                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatStrSlice #lt)
+                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatUnvalidatedUtf8Slice #lt)
                 }
                 Self::UnvalidatedUtf16 => {
-                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatStr16Slice #lt)
+                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatUnvalidatedUtf16Slice #lt)
                 }
                 Self::Utf8 => {
-                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatUtf8StrSlice #lt)
+                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatValidUtf8Slice #lt)
                 }
             }
         } else {
             match self {
                 Self::UnvalidatedUtf8 => {
-                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatOwnedStrSlice)
+                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatOwnedUnvalidatedUtf8Slice)
                 }
                 Self::UnvalidatedUtf16 => {
-                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatOwnedStr16Slice)
+                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatOwnedUnvalidatedUtf16Slice)
                 }
                 Self::Utf8 => {
-                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatOwnedUtf8StrSlice)
+                    syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::DiplomatOwnedValidUtf8Slice)
                 }
             }
         }
@@ -679,15 +679,15 @@ impl StringEncoding {
     fn get_diplomat_slice_type_str(self) -> &'static str {
         match self {
             StringEncoding::Utf8 => "str",
-            StringEncoding::UnvalidatedUtf8 => "DiplomatStr",
-            StringEncoding::UnvalidatedUtf16 => "DiplomatStr16",
+            StringEncoding::UnvalidatedUtf8 => "DiplomatUnvalidatedUtf8",
+            StringEncoding::UnvalidatedUtf16 => "DiplomatUnvalidatedUtf16",
         }
     }
     /// Get slice type when specified using rust stdlib types
     pub fn get_stdlib_slice_type(self, lt: &Option<Lifetime>) -> syn::Type {
         let inner = match self {
-            Self::UnvalidatedUtf8 => quote::quote!(DiplomatStr),
-            Self::UnvalidatedUtf16 => quote::quote!(DiplomatStr16),
+            Self::UnvalidatedUtf8 => quote::quote!(DiplomatUnvalidatedUtf8),
+            Self::UnvalidatedUtf16 => quote::quote!(DiplomatUnvalidatedUtf16),
             Self::Utf8 => quote::quote!(str),
         };
         if let Some(ref lt) = *lt {
@@ -700,9 +700,9 @@ impl StringEncoding {
     }
     pub fn get_stdlib_slice_type_str(self) -> &'static str {
         match self {
-            StringEncoding::Utf8 => "DiplomatUtf8Str",
-            StringEncoding::UnvalidatedUtf8 => "DiplomatStrSlice",
-            StringEncoding::UnvalidatedUtf16 => "DiplomatStr16Slice",
+            StringEncoding::Utf8 => "DiplomatValidUtf8Slice",
+            StringEncoding::UnvalidatedUtf8 => "DiplomatUnvalidatedUtf8Slice",
+            StringEncoding::UnvalidatedUtf16 => "DiplomatUnvalidatedUtf16Slice",
         }
     }
 }
@@ -945,8 +945,7 @@ impl TypeName {
                 let lifetime = Lifetime::spanned_from(&r.lifetime, module_location);
                 let mutability = Mutability::from_syn(&r.mutability);
 
-                let name = r.elem.to_token_stream().to_string();
-                if name.starts_with("DiplomatStr") || name == "str" {
+                if let Some(encoding) = str_dst_encoding(&r.elem) {
                     if mutability.is_mutable() {
                         create_report(AstReport::new(
                             "Mutable string references disallowed".into(),
@@ -955,25 +954,11 @@ impl TypeName {
                             vec![],
                         ));
                     }
-                    if name == "DiplomatStr" {
-                        return TypeName::StrReference(
-                            Some(lifetime),
-                            StringEncoding::UnvalidatedUtf8,
-                            StdlibOrDiplomat::Stdlib,
-                        );
-                    } else if name == "DiplomatStr16" {
-                        return TypeName::StrReference(
-                            Some(lifetime),
-                            StringEncoding::UnvalidatedUtf16,
-                            StdlibOrDiplomat::Stdlib,
-                        );
-                    } else if name == "str" {
-                        return TypeName::StrReference(
-                            Some(lifetime),
-                            StringEncoding::Utf8,
-                            StdlibOrDiplomat::Stdlib,
-                        );
-                    }
+                    return TypeName::StrReference(
+                        Some(lifetime),
+                        encoding,
+                        StdlibOrDiplomat::Stdlib,
+                    );
                 }
                 if let syn::Type::Slice(slice) = &*r.elem {
                     if let syn::Type::Path(p) = &*slice.elem {
@@ -999,7 +984,7 @@ impl TypeName {
                             create_report(AstReport::new(
                                 "String slice-of-slice is only supported with DiplomatRuntime slice types".into(),
                                 Some(slice.elem.span().spanned_into(module_location)),
-                                "Supported slice types: DiplomatStrSlice, DiplomatStr16Slice, DiplomatUtf8StrSlice.".into(),
+                                "Supported slice types: DiplomatUnvalidatedUtf8Slice, DiplomatUnvalidatedUtf16Slice, DiplomatValidUtf8Slice.".into(),
                                 vec![]
                             ));
                         }
@@ -1058,24 +1043,8 @@ impl TypeName {
                                 ));
                             }
                         } else if let syn::GenericArgument::Type(tpe) = &type_args.args[0] {
-                            if tpe.to_token_stream().to_string() == "DiplomatStr" {
-                                TypeName::StrReference(
-                                    None,
-                                    StringEncoding::UnvalidatedUtf8,
-                                    StdlibOrDiplomat::Stdlib,
-                                )
-                            } else if tpe.to_token_stream().to_string() == "DiplomatStr16" {
-                                TypeName::StrReference(
-                                    None,
-                                    StringEncoding::UnvalidatedUtf16,
-                                    StdlibOrDiplomat::Stdlib,
-                                )
-                            } else if tpe.to_token_stream().to_string() == "str" {
-                                TypeName::StrReference(
-                                    None,
-                                    StringEncoding::Utf8,
-                                    StdlibOrDiplomat::Stdlib,
-                                )
+                            if let Some(encoding) = str_dst_encoding(tpe) {
+                                TypeName::StrReference(None, encoding, StdlibOrDiplomat::Stdlib)
                             } else {
                                 TypeName::Box(Box::new(TypeName::from_syn(
                                     tpe,
@@ -1152,35 +1121,10 @@ impl TypeName {
                         // Note that this is currently unreachable, we never provide any value to `self_path_type` other than `Some`.
                         panic!("Cannot have `Self` type outside of a method");
                     }
-                } else if is_runtime_type(p, "DiplomatOwnedStrSlice")
-                    || is_runtime_type(p, "DiplomatOwnedStr16Slice")
-                    || is_runtime_type(p, "DiplomatOwnedUtf8StrSlice")
-                    || is_runtime_type(p, "DiplomatOwnedUTF8StrSlice")
-                // legacy name
-                {
-                    let encoding = if is_runtime_type(p, "DiplomatOwnedStrSlice") {
-                        StringEncoding::UnvalidatedUtf8
-                    } else if is_runtime_type(p, "DiplomatOwnedStr16Slice") {
-                        StringEncoding::UnvalidatedUtf16
-                    } else {
-                        StringEncoding::Utf8
-                    };
-
+                } else if let Some(encoding) = owned_str_slice_encoding(p) {
                     TypeName::StrReference(None, encoding, StdlibOrDiplomat::Diplomat)
-                } else if is_runtime_type(p, "DiplomatStrSlice")
-                    || is_runtime_type(p, "DiplomatStr16Slice")
-                    || is_runtime_type(p, "DiplomatUtf8StrSlice")
-                {
+                } else if let Some(encoding) = borrowed_str_slice_encoding(p) {
                     let lt = get_lifetime_from_syn_path(p, module_location);
-
-                    let encoding = if is_runtime_type(p, "DiplomatStrSlice") {
-                        StringEncoding::UnvalidatedUtf8
-                    } else if is_runtime_type(p, "DiplomatStr16Slice") {
-                        StringEncoding::UnvalidatedUtf16
-                    } else {
-                        StringEncoding::Utf8
-                    };
-
                     TypeName::StrReference(Some(lt), encoding, StdlibOrDiplomat::Diplomat)
                 } else if is_runtime_type(p, "DiplomatSlice")
                     || is_runtime_type(p, "DiplomatSliceMut")
@@ -1208,37 +1152,16 @@ impl TypeName {
                     });
 
                     if let syn::Type::Path(p) = &ty {
+                        if let Some(encoding) = borrowed_str_slice_encoding(p) {
+                            return TypeName::StrSlice(encoding, StdlibOrDiplomat::Diplomat);
+                        }
                         if let Some(ident) = p.path.get_ident() {
-                            let ident = ident.to_string();
-                            let i = ident.as_str();
-                            match i {
-                                "DiplomatStrSlice" => {
-                                    return TypeName::StrSlice(
-                                        StringEncoding::UnvalidatedUtf8,
-                                        StdlibOrDiplomat::Diplomat,
-                                    )
-                                }
-                                "DiplomatStr16Slice" => {
-                                    return TypeName::StrSlice(
-                                        StringEncoding::UnvalidatedUtf16,
-                                        StdlibOrDiplomat::Diplomat,
-                                    )
-                                }
-                                "DiplomatUtf8StrSlice" => {
-                                    return TypeName::StrSlice(
-                                        StringEncoding::Utf8,
-                                        StdlibOrDiplomat::Diplomat,
-                                    )
-                                }
-                                _ => {
-                                    if let Ok(prim) = PrimitiveType::from_str(i) {
-                                        return TypeName::PrimitiveSlice(
-                                            ltmut,
-                                            prim,
-                                            StdlibOrDiplomat::Diplomat,
-                                        );
-                                    }
-                                }
+                            if let Ok(prim) = PrimitiveType::from_str(&ident.to_string()) {
+                                return TypeName::PrimitiveSlice(
+                                    ltmut,
+                                    prim,
+                                    StdlibOrDiplomat::Diplomat,
+                                );
                             }
                         }
                     }
@@ -1629,6 +1552,58 @@ fn is_runtime_type(p: &syn::TypePath, name: &str) -> bool {
             && p.path.segments[1].ident == name)
 }
 
+fn str_dst_encoding(ty: &syn::Type) -> Option<StringEncoding> {
+    let syn::Type::Path(p) = ty else {
+        return None;
+    };
+    if p.path.segments.len() == 1 && p.path.segments[0].ident == "str" {
+        Some(StringEncoding::Utf8)
+    } else if is_runtime_type(p, "DiplomatUnvalidatedUtf8") || is_runtime_type(p, "DiplomatStr") {
+        Some(StringEncoding::UnvalidatedUtf8)
+    } else if is_runtime_type(p, "DiplomatUnvalidatedUtf16") || is_runtime_type(p, "DiplomatStr16")
+    {
+        Some(StringEncoding::UnvalidatedUtf16)
+    } else {
+        None
+    }
+}
+
+fn borrowed_str_slice_encoding(p: &syn::TypePath) -> Option<StringEncoding> {
+    if is_runtime_type(p, "DiplomatUnvalidatedUtf8Slice") || is_runtime_type(p, "DiplomatStrSlice")
+    {
+        Some(StringEncoding::UnvalidatedUtf8)
+    } else if is_runtime_type(p, "DiplomatUnvalidatedUtf16Slice")
+        || is_runtime_type(p, "DiplomatStr16Slice")
+    {
+        Some(StringEncoding::UnvalidatedUtf16)
+    } else if is_runtime_type(p, "DiplomatValidUtf8Slice")
+        || is_runtime_type(p, "DiplomatUtf8StrSlice")
+    {
+        Some(StringEncoding::Utf8)
+    } else {
+        None
+    }
+}
+
+fn owned_str_slice_encoding(p: &syn::TypePath) -> Option<StringEncoding> {
+    if is_runtime_type(p, "DiplomatOwnedUnvalidatedUtf8Slice")
+        || is_runtime_type(p, "DiplomatOwnedStrSlice")
+    {
+        Some(StringEncoding::UnvalidatedUtf8)
+    } else if is_runtime_type(p, "DiplomatOwnedUnvalidatedUtf16Slice")
+        || is_runtime_type(p, "DiplomatOwnedStr16Slice")
+    {
+        Some(StringEncoding::UnvalidatedUtf16)
+    } else if is_runtime_type(p, "DiplomatOwnedValidUtf8Slice")
+        || is_runtime_type(p, "DiplomatOwnedUtf8StrSlice")
+        || is_runtime_type(p, "DiplomatOwnedUTF8StrSlice")
+    {
+        Some(StringEncoding::Utf8)
+    } else {
+        None
+    }
+}
+
 impl fmt::Display for TypeName {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -1666,13 +1641,13 @@ impl fmt::Display for TypeName {
                             write!(f, "Box<{}>", encoding.get_diplomat_slice_type_str())
                         }
                         (StringEncoding::Utf8, StdlibOrDiplomat::Diplomat) => {
-                            "DiplomatOwnedUtf8Str".fmt(f)
+                            "DiplomatOwnedValidUtf8Slice".fmt(f)
                         }
                         (StringEncoding::UnvalidatedUtf8, StdlibOrDiplomat::Diplomat) => {
-                            "DiplomatOwnedStrSlice".fmt(f)
+                            "DiplomatOwnedUnvalidatedUtf8Slice".fmt(f)
                         }
                         (StringEncoding::UnvalidatedUtf16, StdlibOrDiplomat::Diplomat) => {
-                            "DiplomatOwnedStr16Slice".fmt(f)
+                            "DiplomatOwnedUnvalidatedUtf16Slice".fmt(f)
                         }
                     }
                 }
@@ -2265,5 +2240,105 @@ mod tests {
             None,
             &SpanLocation::None,
         );
+    }
+
+    #[test]
+    fn typename_string_aliases() {
+        let pairs: &[(syn::Type, syn::Type)] = &[
+            (
+                syn::parse_quote!(&'a DiplomatUnvalidatedUtf8),
+                syn::parse_quote!(&'a DiplomatStr),
+            ),
+            (
+                syn::parse_quote!(&'a diplomat_runtime::DiplomatUnvalidatedUtf8),
+                syn::parse_quote!(&'a diplomat_runtime::DiplomatStr),
+            ),
+            (
+                syn::parse_quote!(&'a DiplomatUnvalidatedUtf16),
+                syn::parse_quote!(&'a DiplomatStr16),
+            ),
+            (
+                syn::parse_quote!(&'a diplomat_runtime::DiplomatUnvalidatedUtf16),
+                syn::parse_quote!(&'a diplomat_runtime::DiplomatStr16),
+            ),
+            (
+                syn::parse_quote!(Box<DiplomatUnvalidatedUtf8>),
+                syn::parse_quote!(Box<DiplomatStr>),
+            ),
+            (
+                syn::parse_quote!(Box<diplomat_runtime::DiplomatUnvalidatedUtf8>),
+                syn::parse_quote!(Box<diplomat_runtime::DiplomatStr>),
+            ),
+            (
+                syn::parse_quote!(Box<DiplomatUnvalidatedUtf16>),
+                syn::parse_quote!(Box<DiplomatStr16>),
+            ),
+            (
+                syn::parse_quote!(Box<diplomat_runtime::DiplomatUnvalidatedUtf16>),
+                syn::parse_quote!(Box<diplomat_runtime::DiplomatStr16>),
+            ),
+            (
+                syn::parse_quote!(DiplomatUnvalidatedUtf8Slice<'a>),
+                syn::parse_quote!(DiplomatStrSlice<'a>),
+            ),
+            (
+                syn::parse_quote!(DiplomatUnvalidatedUtf16Slice<'a>),
+                syn::parse_quote!(DiplomatStr16Slice<'a>),
+            ),
+            (
+                syn::parse_quote!(DiplomatValidUtf8Slice<'a>),
+                syn::parse_quote!(DiplomatUtf8StrSlice<'a>),
+            ),
+            (
+                syn::parse_quote!(DiplomatOwnedUnvalidatedUtf8Slice),
+                syn::parse_quote!(DiplomatOwnedStrSlice),
+            ),
+            (
+                syn::parse_quote!(DiplomatOwnedUnvalidatedUtf16Slice),
+                syn::parse_quote!(DiplomatOwnedStr16Slice<'a>),
+            ),
+            (
+                syn::parse_quote!(DiplomatOwnedValidUtf8Slice),
+                syn::parse_quote!(DiplomatOwnedUtf8StrSlice),
+            ),
+            (
+                syn::parse_quote!(DiplomatOwnedValidUtf8Slice),
+                syn::parse_quote!(DiplomatOwnedUTF8StrSlice),
+            ),
+            (
+                syn::parse_quote!(DiplomatSlice<DiplomatUnvalidatedUtf8Slice>),
+                syn::parse_quote!(DiplomatSlice<DiplomatStrSlice>),
+            ),
+            (
+                syn::parse_quote!(DiplomatSlice<DiplomatUnvalidatedUtf16Slice>),
+                syn::parse_quote!(DiplomatSlice<DiplomatStr16Slice>),
+            ),
+            (
+                syn::parse_quote!(DiplomatSlice<DiplomatValidUtf8Slice>),
+                syn::parse_quote!(DiplomatSlice<DiplomatUtf8StrSlice>),
+            ),
+            (
+                syn::parse_quote!(&[DiplomatUnvalidatedUtf8Slice]),
+                syn::parse_quote!(&[DiplomatStrSlice]),
+            ),
+            (
+                syn::parse_quote!(&[DiplomatUnvalidatedUtf16Slice]),
+                syn::parse_quote!(&[DiplomatStr16Slice]),
+            ),
+            (
+                syn::parse_quote!(&[DiplomatValidUtf8Slice]),
+                syn::parse_quote!(&[DiplomatUtf8StrSlice]),
+            ),
+        ];
+
+        for (new_ty, legacy_ty) in pairs {
+            assert_eq!(
+                TypeName::from_syn(new_ty, None, &SpanLocation::None),
+                TypeName::from_syn(legacy_ty, None, &SpanLocation::None),
+                "mismatch for {} vs {}",
+                quote::ToTokens::to_token_stream(new_ty),
+                quote::ToTokens::to_token_stream(legacy_ty),
+            );
+        }
     }
 }

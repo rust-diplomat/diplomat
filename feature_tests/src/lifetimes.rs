@@ -36,10 +36,10 @@ impl Drop for DropRecord {
 pub mod ffi {
     use std::fmt::Write;
 
-    use diplomat_runtime::DiplomatStr16;
+    use diplomat_runtime::DiplomatUnvalidatedUtf16;
 
     #[diplomat::opaque]
-    pub struct Foo<'a>(&'a DiplomatStr);
+    pub struct Foo<'a>(&'a DiplomatUnvalidatedUtf8);
 
     #[diplomat::opaque]
     #[diplomat::transparent_convert]
@@ -48,34 +48,34 @@ pub mod ffi {
     #[diplomat::attr(dotnet, disable)]
     #[diplomat::attr(rust, disable)]
     pub struct BorrowedFields<'a> {
-        a: DiplomatStr16Slice<'a>,
-        b: DiplomatStrSlice<'a>,
-        c: DiplomatUtf8StrSlice<'a>,
+        a: DiplomatUnvalidatedUtf16Slice<'a>,
+        b: DiplomatUnvalidatedUtf8Slice<'a>,
+        c: DiplomatValidUtf8Slice<'a>,
     }
 
     #[diplomat::attr(dotnet, disable)]
     #[diplomat::attr(rust, disable)]
     pub struct BorrowedFieldsWithBounds<'a, 'b: 'a, 'c: 'b> {
-        field_a: DiplomatStr16Slice<'a>,
-        field_b: DiplomatStrSlice<'b>,
-        field_c: DiplomatUtf8StrSlice<'c>,
+        field_a: DiplomatUnvalidatedUtf16Slice<'a>,
+        field_b: DiplomatUnvalidatedUtf8Slice<'b>,
+        field_c: DiplomatValidUtf8Slice<'c>,
     }
 
     #[diplomat::attr(dotnet, disable)]
     #[diplomat::attr(rust, disable)]
     pub struct BorrowedFieldsReturning<'a> {
-        bytes: DiplomatStrSlice<'a>,
+        bytes: DiplomatUnvalidatedUtf8Slice<'a>,
     }
     impl<'a> Foo<'a> {
         #[diplomat::attr(auto, constructor)]
         #[diplomat::attr(dotnet, disable)]
-        pub fn new(x: &'a DiplomatStr) -> Box<Self> {
+        pub fn new(x: &'a DiplomatUnvalidatedUtf8) -> Box<Self> {
             Box::new(Foo(x))
         }
 
         #[diplomat::cfg(supports = option)]
         #[diplomat::attr(dotnet, disable)]
-        pub fn new_opt(x: Option<&'a DiplomatStr>) -> Option<Box<Self>> {
+        pub fn new_opt(x: Option<&'a DiplomatUnvalidatedUtf8>) -> Option<Box<Self>> {
             x.map(|x| Box::new(Foo(x)))
         }
 
@@ -86,7 +86,7 @@ pub mod ffi {
 
         #[diplomat::attr(auto, named_constructor = "static")]
         #[diplomat::cfg(supports = static_slices)]
-        pub fn new_static(x: &'static DiplomatStr) -> Box<Self> {
+        pub fn new_static(x: &'static DiplomatUnvalidatedUtf8) -> Box<Self> {
             Box::new(Foo(x))
         }
 
@@ -110,7 +110,7 @@ pub mod ffi {
         /// Test that the extraction logic correctly pins the right fields
         pub fn extract_from_bounds<'x, 'y: 'x + 'a, 'z: 'x + 'y>(
             bounds: BorrowedFieldsWithBounds<'x, 'y, 'z>,
-            another_string: &'a DiplomatStr,
+            another_string: &'a DiplomatUnvalidatedUtf8,
         ) -> Box<Self> {
             if bounds.field_b.is_empty() {
                 Box::new(Self(another_string))
@@ -123,7 +123,7 @@ pub mod ffi {
     impl<'x> BorrowedFields<'x> {
         pub fn from_bar_and_strings(
             bar: &'x Bar<'x, 'x>,
-            dstr16: &'x DiplomatStr16,
+            dstr16: &'x DiplomatUnvalidatedUtf16,
             utf8_str: &'x str,
         ) -> Self {
             BorrowedFields {
@@ -137,7 +137,7 @@ pub mod ffi {
     impl<'x, 'y: 'x, 'z: 'y> BorrowedFieldsWithBounds<'x, 'y, 'z> {
         pub fn from_foo_and_strings(
             foo: &'x Foo<'y>,
-            dstr16_x: &'x DiplomatStr16,
+            dstr16_x: &'x DiplomatUnvalidatedUtf16,
             utf8_str_z: &'z str,
         ) -> Self {
             BorrowedFieldsWithBounds {
@@ -160,8 +160,8 @@ pub mod ffi {
         pub fn from_bar_and_foo_and_strings(
             bar: &'x Bar<'x, 'y>,
             foo: &'z Foo<'z>,
-            dstr16_x: &'x DiplomatStr16,
-            dstr16_z: &'z DiplomatStr16,
+            dstr16_x: &'x DiplomatUnvalidatedUtf16,
+            dstr16_z: &'z DiplomatUnvalidatedUtf16,
             utf8_str_y: &'y str,
             utf8_str_z: &'z str,
         ) -> Self {
@@ -401,7 +401,7 @@ pub mod ffi {
     impl OpaqueThinVec {
         #[diplomat::attr(auto, constructor)]
         #[diplomat::attr(dotnet, disable)]
-        pub fn create(a: &[i32], b: &[f32], c: &DiplomatStr) -> Box<Self> {
+        pub fn create(a: &[i32], b: &[f32], c: &DiplomatUnvalidatedUtf8) -> Box<Self> {
             assert!(a.len() == b.len(), "arrays must be of equal size");
             Box::new(Self(
                 a.iter()
@@ -419,7 +419,7 @@ pub mod ffi {
         // borrowed-return tests need a constructor they can call from C# to get
         // a real owner to borrow `First()`/`Get()` out of.
         #[diplomat::attr(not(dotnet), disable)]
-        pub fn create_single(a: i32, b: f32, c: &DiplomatStr) -> Box<Self> {
+        pub fn create_single(a: i32, b: f32, c: &DiplomatUnvalidatedUtf8) -> Box<Self> {
             Box::new(Self(vec![crate::lifetimes::Internal {
                 a,
                 b,
@@ -433,7 +433,7 @@ pub mod ffi {
         // the one accessor here that has to render as a write-only property.
         #[diplomat::attr(not(dotnet), disable)]
         #[diplomat::attr(auto, setter = "first_c")]
-        pub fn set_first_c(&mut self, value: &DiplomatStr) {
+        pub fn set_first_c(&mut self, value: &DiplomatUnvalidatedUtf8) {
             if let Some(first) = self.0.first_mut() {
                 first.c = String::from_utf8(value.to_vec()).unwrap();
             }

@@ -96,10 +96,10 @@ Where `SuccessType` and `ErrorType` are converted from the given rust type into 
 |----------------------------------------|-------------------|
 |           `&[Primitive]`               |`DiplomatPrimitiveView`|
 |           `&mut[Primitive]`            |`DiplomatPrimitiveViewMut`|
-|`&str` or `&DiplomatStr` or `DiplomatStrSlice` or `DiplomatUtf8StrSlice`|`DiplomatStringView`|
-|`&DiplomatStr16` or `DiplomatStr16Slice`|`DiplomatString16View`|
-|`&[&str] or &[DiplomatStrSlice]` or `&[DiplomatUtf8StrSlice]`|`DiplomatStringsView`|
-|`&[DiplomatStr16Slice]`|`DiplomatStrings16View`|
+|`&str` or `&DiplomatUnvalidatedUtf8` or `DiplomatUnvalidatedUtf8Slice` or `DiplomatValidUtf8Slice`|`DiplomatStringView`|
+|`&DiplomatUnvalidatedUtf16` or `DiplomatUnvalidatedUtf16Slice`|`DiplomatString16View`|
+|`&[&str] or &[DiplomatUnvalidatedUtf8Slice]` or `&[DiplomatValidUtf8Slice]`|`DiplomatStringsView`|
+|`&[DiplomatUnvalidatedUtf16Slice]`|`DiplomatStrings16View`|
 
 `PrimitiveName` is the Rust primitive's name (but in UpperCamelCase). These have the following format:
 
