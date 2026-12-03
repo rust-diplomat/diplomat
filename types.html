@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-06c10ef2.js";
+            window.path_to_searchindex_js = "searchindex-528e1644.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-548185b0.js"></script>
@@ -192,14 +192,14 @@
 <li><code>Box&lt;OpaqueType&gt;</code></li>
 <li><a href="./types/slices.html#opaques"><code>OpaqueType</code></a></li>
 <li><a href="./types/slices.html#primitive-structs"><code>PrimitiveStruct</code></a></li>
-<li><code>DiplomatStrSlice</code>: An array of unvalidated strings, expected to be UTF-8. Currently only supported in C/C++ backends</li>
+<li><code>DiplomatUnvalidatedUtf8Slice</code>: An array of unvalidated strings, expected to be UTF-8. Currently only supported in C/C++ backends</li>
 </ul>
 </li>
 <li><a href="./types/slices.html#strings-utf8_strings-and-utf16_strings">String slices</a>:
 <ul>
 <li><code>&amp;str</code>: A validated, UTF-8 string. Will be converted/validated by the target language bindings if necessary.</li>
-<li><code>&amp;DiplomatStr</code>: An unvalidated string expected to be UTF-8.</li>
-<li><code>&amp;DiplomatStr16</code>: An unvalidated string expected to be UTF-16.</li>
+<li><code>&amp;DiplomatUnvalidatedUtf8</code>: An unvalidated string expected to be UTF-8.</li>
+<li><code>&amp;DiplomatUnvalidatedUtf16</code>: An unvalidated string expected to be UTF-16.</li>
 </ul>
 </li>
 <li><a href="./types/write.html"><code>DiplomatWrite</code>, <code>DiplomatWrite16</code>, and <code>DiplomatWriteGeneric&lt;T&gt;</code></a> for returning UTF-8 strings, UTF-16 strings, or primitive buffers. This needs to be the last parameter of the method.</li>

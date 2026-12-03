@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-06c10ef2.js";
+            window.path_to_searchindex_js = "../searchindex-528e1644.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-548185b0.js"></script>
@@ -242,9 +242,9 @@ dispose it — <code>using var x = thing.Data;</code>. A getter returning an own
 the same way only when that opaque is opted into
 <code>#[diplomat::attr(dotnet, manually_disposable)]</code>.</p>
 <p>In accessor position a string-shaped parameter is always <code>string</code>, even for
-<code>&amp;DiplomatStr</code> (which is <code>byte[]</code> everywhere else, zero-copy and unvalidated). A property
+<code>&amp;DiplomatUnvalidatedUtf8</code> (which is <code>byte[]</code> everywhere else, zero-copy and unvalidated). A property
 cannot have one type for reading and another for writing, and every other backend already
-maps <code>&amp;DiplomatStr</code> to its string type — <code>std::string_view</code> in C++/Nanobind, <code>String</code> in
+maps <code>&amp;DiplomatUnvalidatedUtf8</code> to its string type — <code>std::string_view</code> in C++/Nanobind, <code>String</code> in
 Dart, <code>string</code> in JS. Parameters outside accessors keep the zero-copy <code>byte[]</code> shape.</p>
 <p><code>#[diplomat::rename]</code> is applied after case conversion, so its value is used verbatim
 (<code>#[rename = "UTCTime"]</code> stays <code>UTCTime</code>, not <code>UtcTime</code>) — matching how this backend names
@@ -345,10 +345,10 @@ stays alive and its source edges remain reachable and validated through P/Invoke
 <p>The backend supports both UTF-8 and UTF-16 strings, zero-copy wherever the C# and Rust
 representations line up:</p>
 <ul>
-<li><code>&amp;DiplomatStr16</code> params and returns: a C# <code>string</code> is already a flat UTF-16 buffer, so
+<li><code>&amp;DiplomatUnvalidatedUtf16</code> params and returns: a C# <code>string</code> is already a flat UTF-16 buffer, so
 these are always zero-copy — pinned directly with <code>fixed</code> (or, if the return value
 borrows it, via <code>ReadOnlyMemory&lt;char&gt;</code> + the same pinning holder slices use).</li>
-<li><code>&amp;DiplomatStr</code> params and returns (unvalidated UTF-8 — Rust places no validity
+<li><code>&amp;DiplomatUnvalidatedUtf8</code> params and returns (unvalidated UTF-8 — Rust places no validity
 requirement on the caller): treated exactly like <code>&amp;[u8]</code>, so these are also zero-copy —
 <code>byte[]</code> / <code>ReadOnlyMemory&lt;byte&gt;</code> pinned directly, no transcoding.</li>
 <li><code>&amp;str</code> params (validated UTF-8 — Rust requires the caller to guarantee well-formed
@@ -357,7 +357,7 @@ unavoidable here. That copy is always routed through the explicitly-named
 <code>Diplomat.Utf8.Clone(...)</code> helper rather than inlined, so it stays visible in the
 generated source instead of hiding inside generic marshalling.</li>
 </ul>
-<p>A borrowed string or slice return (<code>&amp;'a str</code> / <code>&amp;'a DiplomatStr</code> / <code>&amp;'a DiplomatStr16</code> /
+<p>A borrowed string or slice return (<code>&amp;'a str</code> / <code>&amp;'a DiplomatUnvalidatedUtf8</code> / <code>&amp;'a DiplomatUnvalidatedUtf16</code> /
 <code>&amp;'a [u8]</code> / <code>&amp;'a [u32]</code>) surfaces as <code>DiplomatBorrowedSpan&lt;T&gt;</code> — a zero-copy view over
 memory Rust still owns, rooted with managed source-handle edges. It validates those sources
 before every raw access and implements <code>IDisposable</code> to release its edges. It intentionally
@@ -368,7 +368,7 @@ read-only access instead. Producing an independent <code>T[]</code> is a separat
 <code>IDisposable</code>, and offers the same <code>WithSpan(...)</code> / <code>Clone()</code> shape as
 <code>DiplomatBorrowedSpan&lt;T&gt;</code> (it deliberately avoids <code>MemoryManager&lt;T&gt;</code> for the same reason:
 <code>GetSpan()</code>’s result wouldn’t keep the owner alive). Other owned string/slice returns
-(<code>Box&lt;str&gt;</code>, <code>Box&lt;[T]&gt;</code> for <code>T</code> other than <code>u8</code>) and <code>&amp;[&amp;str]</code> (<code>&amp;[DiplomatStrSlice]</code>)
+(<code>Box&lt;str&gt;</code>, <code>Box&lt;[T]&gt;</code> for <code>T</code> other than <code>u8</code>) and <code>&amp;[&amp;str]</code> (<code>&amp;[DiplomatUnvalidatedUtf8Slice]</code>)
 parameters aren’t supported yet.</p>
 <h2 id="examples"><a class="header" href="#examples">Examples</a></h2>
 <p>The best way to learn to use the .NET backend is to first understand Diplomat generally

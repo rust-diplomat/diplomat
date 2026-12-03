@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-06c10ef2.js";
+            window.path_to_searchindex_js = "../searchindex-528e1644.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-548185b0.js"></script>
@@ -221,10 +221,10 @@ if (result.is_ok()) {
 <tbody>
 <tr><td><code>&amp;[Primitive]</code></td><td><code>diplomat::span&lt;const Primitive&gt;</code></td></tr>
 <tr><td><code>&amp;mut[Primitive]</code></td><td><code>diplomat::span&lt;Primitive&gt;</code></td></tr>
-<tr><td><code>&amp;str</code> or <code>&amp;DiplomatStr</code> or <code>DiplomatStrSlice</code> or <code>DiplomatUtf8StrSlice</code></td><td><code>std::string_view</code></td></tr>
-<tr><td><code>&amp;DiplomatStr16</code> or <code>DiplomatStr16Slice</code></td><td><code>std::u16string_view</code></td></tr>
-<tr><td><code>&amp;[&amp;str] or &amp;[DiplomatStrSlice]</code> or <code>&amp;[DiplomatUtf8StrSlice]</code></td><td><code>diplomat::span&lt;diplomat::string_view_for_slice&gt;</code></td></tr>
-<tr><td><code>&amp;[DiplomatStr16Slice]</code></td><td><code>diplomat::span&lt;diplomat::u16string_view_for_slice&gt;</code></td></tr>
+<tr><td><code>&amp;str</code> or <code>&amp;DiplomatUnvalidatedUtf8</code> or <code>DiplomatUnvalidatedUtf8Slice</code> or <code>DiplomatValidUtf8Slice</code></td><td><code>std::string_view</code></td></tr>
+<tr><td><code>&amp;DiplomatUnvalidatedUtf16</code> or <code>DiplomatUnvalidatedUtf16Slice</code></td><td><code>std::u16string_view</code></td></tr>
+<tr><td><code>&amp;[&amp;str] or &amp;[DiplomatUnvalidatedUtf8Slice]</code> or <code>&amp;[DiplomatValidUtf8Slice]</code></td><td><code>diplomat::span&lt;diplomat::string_view_for_slice&gt;</code></td></tr>
+<tr><td><code>&amp;[DiplomatUnvalidatedUtf16Slice]</code></td><td><code>diplomat::span&lt;diplomat::u16string_view_for_slice&gt;</code></td></tr>
 </tbody>
 </table>
 </div>

@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-06c10ef2.js";
+            window.path_to_searchindex_js = "searchindex-528e1644.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-548185b0.js"></script>
@@ -356,14 +356,14 @@ impl SomeConfig {
 <li><code>Box&lt;OpaqueType&gt;</code></li>
 <li><a href="#opaques"><code>OpaqueType</code></a></li>
 <li><a href="#primitive-structs"><code>PrimitiveStruct</code></a></li>
-<li><code>DiplomatStrSlice</code>: An array of unvalidated strings, expected to be UTF-8. Currently only supported in C/C++ backends</li>
+<li><code>DiplomatUnvalidatedUtf8Slice</code>: An array of unvalidated strings, expected to be UTF-8. Currently only supported in C/C++ backends</li>
 </ul>
 </li>
 <li><a href="#strings-utf8_strings-and-utf16_strings">String slices</a>:
 <ul>
 <li><code>&amp;str</code>: A validated, UTF-8 string. Will be converted/validated by the target language bindings if necessary.</li>
-<li><code>&amp;DiplomatStr</code>: An unvalidated string expected to be UTF-8.</li>
-<li><code>&amp;DiplomatStr16</code>: An unvalidated string expected to be UTF-16.</li>
+<li><code>&amp;DiplomatUnvalidatedUtf8</code>: An unvalidated string expected to be UTF-8.</li>
+<li><code>&amp;DiplomatUnvalidatedUtf16</code>: An unvalidated string expected to be UTF-16.</li>
 </ul>
 </li>
 <li><a href="#returning-strings-write"><code>DiplomatWrite</code>, <code>DiplomatWrite16</code>, and <code>DiplomatWriteGeneric&lt;T&gt;</code></a> for returning UTF-8 strings, UTF-16 strings, or primitive buffers. This needs to be the last parameter of the method.</li>
@@ -842,13 +842,13 @@ pub fn borrows_slice_opaque&lt;'a&gt;(sl : &amp;'a [MyOpaque]) -&gt; &amp;'a Som
 <p>(UTF-16 Strings Supported by <code>c</code>, <code>cpp</code>, <code>dart</code>, <code>demo_gen</code>, <code>dotnet</code>, <code>js</code>, and <code>kotlin</code>, queried with <code>#[diplomat::cfg(supports=utf16_strings)]</code>)</p>
 <p>Diplomat supports three string slice types:</p>
 <ul>
-<li><code>&amp;str</code> (<code>DiplomatUtf8StrSlice</code>): Validated UTF-8 string slice.</li>
-<li><code>&amp;DiplomatStr</code> (<code>DiplomatStrSlice</code>): Unvalidated (potentially ill-formed) UTF-8 string slice.</li>
-<li><code>&amp;DiplomatStr16</code> (<code>DiplomatStr16Slice</code>): Unvalidated (potentially ill-formed) UTF-16 string slice.</li>
+<li><code>&amp;str</code> (<code>DiplomatValidUtf8Slice</code>): Validated UTF-8 string slice.</li>
+<li><code>&amp;DiplomatUnvalidatedUtf8</code> (<code>DiplomatUnvalidatedUtf8Slice</code>): Unvalidated (potentially ill-formed) UTF-8 string slice.</li>
+<li><code>&amp;DiplomatUnvalidatedUtf16</code> (<code>DiplomatUnvalidatedUtf16Slice</code>): Unvalidated (potentially ill-formed) UTF-16 string slice.</li>
 </ul>
-<p>Every backend can marshal <code>&amp;str</code> and <code>&amp;DiplomatStr</code>, even if the target language’s native string type is UTF-16 (by transcoding across the FFI boundary). Rather than indicating whether UTF-8 or UTF-16 marshalling is implemented at all, the <code>utf8_strings</code> and <code>utf16_strings</code> support flags indicate <strong>which string encodings a backend wants exposed as idioms</strong> when a Rust library provides both UTF-8 and UTF-16 variants of an API:</p>
+<p>Every backend can marshal <code>&amp;str</code> and <code>&amp;DiplomatUnvalidatedUtf8</code>, even if the target language’s native string type is UTF-16 (by transcoding across the FFI boundary). Rather than indicating whether UTF-8 or UTF-16 marshalling is implemented at all, the <code>utf8_strings</code> and <code>utf16_strings</code> support flags indicate <strong>which string encodings a backend wants exposed as idioms</strong> when a Rust library provides both UTF-8 and UTF-16 variants of an API:</p>
 <ul>
-<li><strong>Backends with a single UTF-16 <code>String</code> type</strong> (<code>js</code>, <code>dart</code>, <code>kotlin</code>, <code>dotnet</code>) set <code>utf8_strings = false</code> and <code>utf16_strings = true</code>. Passing <code>&amp;DiplomatStr16</code> avoids UTF-8 transcoding (and in <code>.NET</code> can be pinned zero-copy), while exposing both <code>_utf8</code> and <code>_utf16</code> methods would produce duplicate or redundant <code>String</code> parameters.</li>
+<li><strong>Backends with a single UTF-16 <code>String</code> type</strong> (<code>js</code>, <code>dart</code>, <code>kotlin</code>, <code>dotnet</code>) set <code>utf8_strings = false</code> and <code>utf16_strings = true</code>. Passing <code>&amp;DiplomatUnvalidatedUtf16</code> avoids UTF-8 transcoding (and in <code>.NET</code> can be pinned zero-copy), while exposing both <code>_utf8</code> and <code>_utf16</code> methods would produce duplicate or redundant <code>String</code> parameters.</li>
 <li><strong>Backends with a single UTF-8 <code>str</code> type</strong> (<code>nanobind</code>) set <code>utf8_strings = true</code> and <code>utf16_strings = false</code>.</li>
 <li><strong>Backends with distinct UTF-8 and UTF-16 string types</strong> (<code>c</code>, <code>cpp</code>) set both <code>utf8_strings = true</code> and <code>utf16_strings = true</code>, since <code>std::string_view</code> and <code>std::u16string_view</code> are distinct types and users may want either overload.</li>
 </ul>
@@ -857,7 +857,7 @@ pub fn borrows_slice_opaque&lt;'a&gt;(sl : &amp;'a [MyOpaque]) -&gt; &amp;'a Som
 </span><span class="boring">fn main() {
 </span>#[diplomat::bridge]
 mod ffi {
-    use diplomat_runtime::{DiplomatStr, DiplomatStr16};
+    use diplomat_runtime::{DiplomatUnvalidatedUtf8, DiplomatUnvalidatedUtf16};
 
     #[diplomat::opaque]
     pub struct Normalizer;
@@ -865,14 +865,14 @@ mod ffi {
     impl Normalizer {
         #[diplomat::attr(not(supports = utf8_strings), disable)]
         #[diplomat::attr(*, rename = "is_normalized")]
-        pub fn is_normalized_utf8(&amp;self, s: &amp;DiplomatStr) -&gt; bool {
+        pub fn is_normalized_utf8(&amp;self, s: &amp;DiplomatUnvalidatedUtf8) -&gt; bool {
             // ...
         }
 
         #[diplomat::attr(not(supports = utf16_strings), disable)]
         #[diplomat::attr(not(supports = utf8_strings), rename = "is_normalized")]
         #[diplomat::attr(supports = utf8_strings, rename = "is_normalized16")]
-        pub fn is_normalized_utf16(&amp;self, s: &amp;DiplomatStr16) -&gt; bool {
+        pub fn is_normalized_utf16(&amp;self, s: &amp;DiplomatUnvalidatedUtf16) -&gt; bool {
             // ...
         }
     }
@@ -894,14 +894,14 @@ as needed.</p>
 <tr><th>Encoding</th><th>Kind</th><th>Types</th><th>In structs</th><th>In function parameters</th><th>In <code>DiplomatSlice</code></th></tr>
 </thead>
 <tbody>
-<tr><td>Unvalidated UTF-8</td><td>Slice</td><td><code>DiplomatStrSlice</code></td><td>✅</td><td>Prefer <code>&amp;DiplomatStr</code></td><td>✅</td></tr>
-<tr><td></td><td>Owned</td><td><code>DiplomatOwnedStrSlice</code></td><td>✅</td><td>Prefer <code>Box&lt;DiplomatStr&gt;</code></td><td>❌</td></tr>
-<tr><td></td><td>DST</td><td><code>DiplomatStr</code></td><td>❌</td><td>✅</td><td>❌</td></tr>
-<tr><td>Unvalidated UTF-16</td><td>Slice</td><td><code>DiplomatStr16Slice</code></td><td>✅</td><td>Prefer <code>&amp;DiplomatStr16</code></td><td>✅</td></tr>
-<tr><td></td><td>Owned</td><td><code>DiplomatOwnedStr16Slice</code></td><td>✅</td><td>Prefer <code>Box&lt;DiplomatStr16&gt;</code></td><td>❌</td></tr>
-<tr><td></td><td>DST</td><td><code>DiplomatStr16</code></td><td>❌</td><td>✅</td><td>❌</td></tr>
-<tr><td>Validated UTF-8</td><td>Slice</td><td><code>DiplomatUtf8StrSlice</code></td><td>✅</td><td>Prefer <code>&amp;str</code></td><td>✅</td></tr>
-<tr><td></td><td>Owned</td><td><code>DiplomatOwnedUtf8StrSlice</code></td><td>✅</td><td>Prefer <code>Box&lt;str&gt;</code></td><td>❌</td></tr>
+<tr><td>Unvalidated UTF-8</td><td>Slice</td><td><code>DiplomatUnvalidatedUtf8Slice</code></td><td>✅</td><td>Prefer <code>&amp;DiplomatUnvalidatedUtf8</code></td><td>✅</td></tr>
+<tr><td></td><td>Owned</td><td><code>DiplomatOwnedUnvalidatedUtf8Slice</code></td><td>✅</td><td>Prefer <code>Box&lt;DiplomatUnvalidatedUtf8&gt;</code></td><td>❌</td></tr>
+<tr><td></td><td>DST</td><td><code>DiplomatUnvalidatedUtf8</code></td><td>❌</td><td>✅</td><td>❌</td></tr>
+<tr><td>Unvalidated UTF-16</td><td>Slice</td><td><code>DiplomatUnvalidatedUtf16Slice</code></td><td>✅</td><td>Prefer <code>&amp;DiplomatUnvalidatedUtf16</code></td><td>✅</td></tr>
+<tr><td></td><td>Owned</td><td><code>DiplomatOwnedUnvalidatedUtf16Slice</code></td><td>✅</td><td>Prefer <code>Box&lt;DiplomatUnvalidatedUtf16&gt;</code></td><td>❌</td></tr>
+<tr><td></td><td>DST</td><td><code>DiplomatUnvalidatedUtf16</code></td><td>❌</td><td>✅</td><td>❌</td></tr>
+<tr><td>Validated UTF-8</td><td>Slice</td><td><code>DiplomatValidUtf8Slice</code></td><td>✅</td><td>Prefer <code>&amp;str</code></td><td>✅</td></tr>
+<tr><td></td><td>Owned</td><td><code>DiplomatOwnedValidUtf8Slice</code></td><td>✅</td><td>Prefer <code>Box&lt;str&gt;</code></td><td>❌</td></tr>
 <tr><td></td><td>DST</td><td><code>str</code></td><td>❌</td><td>✅</td><td>❌</td></tr>
 </tbody>
 </table>
@@ -2290,10 +2290,10 @@ to see what is necessary. Documentation for more backends will be added in the f
 <tbody>
 <tr><td><code>&amp;[Primitive]</code></td><td><code>DiplomatPrimitiveView</code></td></tr>
 <tr><td><code>&amp;mut[Primitive]</code></td><td><code>DiplomatPrimitiveViewMut</code></td></tr>
-<tr><td><code>&amp;str</code> or <code>&amp;DiplomatStr</code> or <code>DiplomatStrSlice</code> or <code>DiplomatUtf8StrSlice</code></td><td><code>DiplomatStringView</code></td></tr>
-<tr><td><code>&amp;DiplomatStr16</code> or <code>DiplomatStr16Slice</code></td><td><code>DiplomatString16View</code></td></tr>
-<tr><td><code>&amp;[&amp;str] or &amp;[DiplomatStrSlice]</code> or <code>&amp;[DiplomatUtf8StrSlice]</code></td><td><code>DiplomatStringsView</code></td></tr>
-<tr><td><code>&amp;[DiplomatStr16Slice]</code></td><td><code>DiplomatStrings16View</code></td></tr>
+<tr><td><code>&amp;str</code> or <code>&amp;DiplomatUnvalidatedUtf8</code> or <code>DiplomatUnvalidatedUtf8Slice</code> or <code>DiplomatValidUtf8Slice</code></td><td><code>DiplomatStringView</code></td></tr>
+<tr><td><code>&amp;DiplomatUnvalidatedUtf16</code> or <code>DiplomatUnvalidatedUtf16Slice</code></td><td><code>DiplomatString16View</code></td></tr>
+<tr><td><code>&amp;[&amp;str] or &amp;[DiplomatUnvalidatedUtf8Slice]</code> or <code>&amp;[DiplomatValidUtf8Slice]</code></td><td><code>DiplomatStringsView</code></td></tr>
+<tr><td><code>&amp;[DiplomatUnvalidatedUtf16Slice]</code></td><td><code>DiplomatStrings16View</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -2521,10 +2521,10 @@ if (result.is_ok()) {
 <tbody>
 <tr><td><code>&amp;[Primitive]</code></td><td><code>diplomat::span&lt;const Primitive&gt;</code></td></tr>
 <tr><td><code>&amp;mut[Primitive]</code></td><td><code>diplomat::span&lt;Primitive&gt;</code></td></tr>
-<tr><td><code>&amp;str</code> or <code>&amp;DiplomatStr</code> or <code>DiplomatStrSlice</code> or <code>DiplomatUtf8StrSlice</code></td><td><code>std::string_view</code></td></tr>
-<tr><td><code>&amp;DiplomatStr16</code> or <code>DiplomatStr16Slice</code></td><td><code>std::u16string_view</code></td></tr>
-<tr><td><code>&amp;[&amp;str] or &amp;[DiplomatStrSlice]</code> or <code>&amp;[DiplomatUtf8StrSlice]</code></td><td><code>diplomat::span&lt;diplomat::string_view_for_slice&gt;</code></td></tr>
-<tr><td><code>&amp;[DiplomatStr16Slice]</code></td><td><code>diplomat::span&lt;diplomat::u16string_view_for_slice&gt;</code></td></tr>
+<tr><td><code>&amp;str</code> or <code>&amp;DiplomatUnvalidatedUtf8</code> or <code>DiplomatUnvalidatedUtf8Slice</code> or <code>DiplomatValidUtf8Slice</code></td><td><code>std::string_view</code></td></tr>
+<tr><td><code>&amp;DiplomatUnvalidatedUtf16</code> or <code>DiplomatUnvalidatedUtf16Slice</code></td><td><code>std::u16string_view</code></td></tr>
+<tr><td><code>&amp;[&amp;str] or &amp;[DiplomatUnvalidatedUtf8Slice]</code> or <code>&amp;[DiplomatValidUtf8Slice]</code></td><td><code>diplomat::span&lt;diplomat::string_view_for_slice&gt;</code></td></tr>
+<tr><td><code>&amp;[DiplomatUnvalidatedUtf16Slice]</code></td><td><code>diplomat::span&lt;diplomat::u16string_view_for_slice&gt;</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -2917,9 +2917,9 @@ dispose it — <code>using var x = thing.Data;</code>. A getter returning an own
 the same way only when that opaque is opted into
 <code>#[diplomat::attr(dotnet, manually_disposable)]</code>.</p>
 <p>In accessor position a string-shaped parameter is always <code>string</code>, even for
-<code>&amp;DiplomatStr</code> (which is <code>byte[]</code> everywhere else, zero-copy and unvalidated). A property
+<code>&amp;DiplomatUnvalidatedUtf8</code> (which is <code>byte[]</code> everywhere else, zero-copy and unvalidated). A property
 cannot have one type for reading and another for writing, and every other backend already
-maps <code>&amp;DiplomatStr</code> to its string type — <code>std::string_view</code> in C++/Nanobind, <code>String</code> in
+maps <code>&amp;DiplomatUnvalidatedUtf8</code> to its string type — <code>std::string_view</code> in C++/Nanobind, <code>String</code> in
 Dart, <code>string</code> in JS. Parameters outside accessors keep the zero-copy <code>byte[]</code> shape.</p>
 <p><code>#[diplomat::rename]</code> is applied after case conversion, so its value is used verbatim
 (<code>#[rename = "UTCTime"]</code> stays <code>UTCTime</code>, not <code>UtcTime</code>) — matching how this backend names
@@ -3020,10 +3020,10 @@ stays alive and its source edges remain reachable and validated through P/Invoke
 <p>The backend supports both UTF-8 and UTF-16 strings, zero-copy wherever the C# and Rust
 representations line up:</p>
 <ul>
-<li><code>&amp;DiplomatStr16</code> params and returns: a C# <code>string</code> is already a flat UTF-16 buffer, so
+<li><code>&amp;DiplomatUnvalidatedUtf16</code> params and returns: a C# <code>string</code> is already a flat UTF-16 buffer, so
 these are always zero-copy — pinned directly with <code>fixed</code> (or, if the return value
 borrows it, via <code>ReadOnlyMemory&lt;char&gt;</code> + the same pinning holder slices use).</li>
-<li><code>&amp;DiplomatStr</code> params and returns (unvalidated UTF-8 — Rust places no validity
+<li><code>&amp;DiplomatUnvalidatedUtf8</code> params and returns (unvalidated UTF-8 — Rust places no validity
 requirement on the caller): treated exactly like <code>&amp;[u8]</code>, so these are also zero-copy —
 <code>byte[]</code> / <code>ReadOnlyMemory&lt;byte&gt;</code> pinned directly, no transcoding.</li>
 <li><code>&amp;str</code> params (validated UTF-8 — Rust requires the caller to guarantee well-formed
@@ -3032,7 +3032,7 @@ unavoidable here. That copy is always routed through the explicitly-named
 <code>Diplomat.Utf8.Clone(...)</code> helper rather than inlined, so it stays visible in the
 generated source instead of hiding inside generic marshalling.</li>
 </ul>
-<p>A borrowed string or slice return (<code>&amp;'a str</code> / <code>&amp;'a DiplomatStr</code> / <code>&amp;'a DiplomatStr16</code> /
+<p>A borrowed string or slice return (<code>&amp;'a str</code> / <code>&amp;'a DiplomatUnvalidatedUtf8</code> / <code>&amp;'a DiplomatUnvalidatedUtf16</code> /
 <code>&amp;'a [u8]</code> / <code>&amp;'a [u32]</code>) surfaces as <code>DiplomatBorrowedSpan&lt;T&gt;</code> — a zero-copy view over
 memory Rust still owns, rooted with managed source-handle edges. It validates those sources
 before every raw access and implements <code>IDisposable</code> to release its edges. It intentionally
@@ -3043,7 +3043,7 @@ read-only access instead. Producing an independent <code>T[]</code> is a separat
 <code>IDisposable</code>, and offers the same <code>WithSpan(...)</code> / <code>Clone()</code> shape as
 <code>DiplomatBorrowedSpan&lt;T&gt;</code> (it deliberately avoids <code>MemoryManager&lt;T&gt;</code> for the same reason:
 <code>GetSpan()</code>’s result wouldn’t keep the owner alive). Other owned string/slice returns
-(<code>Box&lt;str&gt;</code>, <code>Box&lt;[T]&gt;</code> for <code>T</code> other than <code>u8</code>) and <code>&amp;[&amp;str]</code> (<code>&amp;[DiplomatStrSlice]</code>)
+(<code>Box&lt;str&gt;</code>, <code>Box&lt;[T]&gt;</code> for <code>T</code> other than <code>u8</code>) and <code>&amp;[&amp;str]</code> (<code>&amp;[DiplomatUnvalidatedUtf8Slice]</code>)
 parameters aren’t supported yet.</p>
 <h2 id="examples"><a class="header" href="#examples">Examples</a></h2>
 <p>The best way to learn to use the .NET backend is to first understand Diplomat generally
@@ -3675,10 +3675,10 @@ except Exception as e:
 </thead>
 <tbody>
 <tr><td><code>&amp;[Primitive]</code></td><td><code>List[Primitive]</code> or <code>ndarray((N,), dtype=Primitive)</code></td></tr>
-<tr><td><code>&amp;str</code> or <code>&amp;DiplomatStr</code> or <code>DiplomatStrSlice</code> or <code>DiplomatUtf8StrSlice</code></td><td><code>str</code></td></tr>
-<tr><td><code>&amp;DiplomatStr16</code> or <code>DiplomatStr16Slice</code></td><td>Unsupported</td></tr>
-<tr><td><code>&amp;[&amp;str] or &amp;[DiplomatStrSlice]</code> or <code>&amp;[DiplomatUtf8StrSlice]</code></td><td><code>str</code></td></tr>
-<tr><td><code>&amp;[DiplomatStr16Slice]</code></td><td>Unsupported</td></tr>
+<tr><td><code>&amp;str</code> or <code>&amp;DiplomatUnvalidatedUtf8</code> or <code>DiplomatUnvalidatedUtf8Slice</code> or <code>DiplomatValidUtf8Slice</code></td><td><code>str</code></td></tr>
+<tr><td><code>&amp;DiplomatUnvalidatedUtf16</code> or <code>DiplomatUnvalidatedUtf16Slice</code></td><td>Unsupported</td></tr>
+<tr><td><code>&amp;[&amp;str] or &amp;[DiplomatUnvalidatedUtf8Slice]</code> or <code>&amp;[DiplomatValidUtf8Slice]</code></td><td><code>str</code></td></tr>
+<tr><td><code>&amp;[DiplomatUnvalidatedUtf16Slice]</code></td><td>Unsupported</td></tr>
 </tbody>
 </table>
 </div>
