@@ -10,8 +10,8 @@
 //! opts a type into a public `IDisposable` surface.
 //! Slices, `&DiplomatStr` (unvalidated UTF-8) and `&DiplomatStr16` pin
 //! zero-copy; a validated `&str` still copies, since only a transcode from a
-//! real `System.String` can guarantee well-formed UTF-8. Callbacks are
-//! pinned via `GCHandle`.
+//! real `System.String` can guarantee well-formed UTF-8. A callback's
+//! delegate is rooted by a `GCHandle` until Rust drops the callback.
 //!
 //! This file is the entry point that the Diplomat CLI dispatches to. Codegen
 //! itself lives in [`gen`] and naming/type-formatting concerns live in
@@ -231,6 +231,14 @@ struct RustVecTemplate<'a> {
     namespace: &'a str,
 }
 
+/// `DiplomatCallback` — the `repr(C)` value an `impl Fn` parameter crosses the
+/// FFI boundary as. Emitted only when a run has a callback parameter.
+#[derive(Template)]
+#[template(path = "dotnet/DiplomatCallback.cs.jinja", escape = "none")]
+struct DiplomatCallbackTemplate<'a> {
+    namespace: &'a str,
+}
+
 pub(crate) fn attr_support() -> BackendAttrSupport {
     let mut a = BackendAttrSupport::default();
 
@@ -297,7 +305,10 @@ pub(crate) fn attr_support() -> BackendAttrSupport {
     a.iterators = false;
     a.iterables = false;
     a.indexing = false;
-    a.callbacks = false;
+    // Narrower than the flag suggests: see `gen::method::lower_callback_input`
+    // for the supported parameter and return shapes; other shapes report a
+    // diagnostic.
+    a.callbacks = true;
     a.traits = false;
     a.custom_errors = false;
     a.traits_are_send = false;
@@ -656,6 +667,29 @@ pub(crate) fn run<'tcx>(
             }
             .render()
             .expect("RustVec template render failed"),
+        );
+    }
+
+    // One file per callback parameter, plus the wire struct they all share.
+    let callbacks = ctx.callback_struct_registry.into_inner();
+    if !callbacks.is_empty() {
+        add_cs_file(
+            &files,
+            "DiplomatCallback.cs".to_string(),
+            DiplomatCallbackTemplate {
+                namespace: &namespace,
+            }
+            .render()
+            .expect("DiplomatCallback template render failed"),
+        );
+    }
+    for callback in callbacks.into_values() {
+        add_cs_file(
+            &files,
+            format!("{}.cs", callback.name),
+            callback
+                .render()
+                .expect("DotnetCallback template render failed"),
         );
     }
 
@@ -4656,5 +4690,192 @@ mod test {
             "an unannotated method must not become a property, got:
 {config}"
         );
+    }
+
+    fn callback_test_module(methods: proc_macro2::TokenStream) -> proc_macro2::TokenStream {
+        quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                #[diplomat::opaque]
+                pub struct Holder;
+
+                pub enum Level {
+                    Low,
+                    High,
+                }
+
+                pub struct Point {
+                    pub x: i32,
+                    pub y: i32,
+                }
+
+                impl Holder {
+                    #methods
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_callback_parameter_becomes_a_delegate() {
+        let (files, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run(f: impl Fn(i32) -> i32) -> i32 {
+                unimplemented!()
+            }
+        }));
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        let holder = files.get("Holder.cs").expect("expected Holder.cs output");
+        assert!(
+            holder.contains("public static int Run(Func<int, int> f)"),
+            "the callback should surface as a delegate, got:\n{holder}"
+        );
+        assert!(
+            holder.contains("Raw.Holder.Run(Callback_Holder_run_f.Create(f))"),
+            "the delegate should cross as the wire struct, got:\n{holder}"
+        );
+        let raw = files
+            .get("RawHolder.cs")
+            .expect("expected RawHolder.cs output");
+        assert!(
+            raw.contains("Run(DiplomatCallback f)"),
+            "the raw declaration should take the wire struct by value, got:\n{raw}"
+        );
+        let callback = files
+            .get("Callback_Holder_run_f.cs")
+            .expect("expected Callback_Holder_run_f.cs output");
+        for expected in [
+            "private delegate int Run(IntPtr data, int arg0);",
+            "((Func<int, int>)GCHandle.FromIntPtr(data).Target!)(arg0)",
+            "DiplomatCallback.FailFast(exception);",
+        ] {
+            assert!(
+                callback.contains(expected),
+                "missing `{expected}` in:\n{callback}"
+            );
+        }
+        assert!(files.contains_key("DiplomatCallback.cs"));
+    }
+
+    #[test]
+    fn callback_parameters_are_converted_for_the_delegate() {
+        let (files, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run(f: impl FnMut(bool, Level, Point) -> bool + 'static) {
+                unimplemented!()
+            }
+        }));
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        let callback = files
+            .get("Callback_Holder_run_f.cs")
+            .expect("expected Callback_Holder_run_f.cs output");
+        for expected in [
+            "[return: MarshalAs(UnmanagedType.U1)]\n    private delegate bool Run(IntPtr data, [MarshalAs(UnmanagedType.U1)] bool arg0, Level arg1, Raw.Point arg2);",
+            "((Func<bool, Level, Point, bool>)GCHandle.FromIntPtr(data).Target!)(arg0, arg1, Point.FromFFI(arg2))",
+        ] {
+            assert!(
+                callback.contains(expected),
+                "missing `{expected}` in:\n{callback}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_callback_without_arguments_or_return_value_is_an_action() {
+        let (files, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run(f: impl Fn()) {
+                unimplemented!()
+            }
+        }));
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        let callback = files
+            .get("Callback_Holder_run_f.cs")
+            .expect("expected Callback_Holder_run_f.cs output");
+        assert!(
+            callback.contains("((Action)GCHandle.FromIntPtr(data).Target!)();"),
+            "expected a plain Action call, got:\n{callback}"
+        );
+    }
+
+    #[test]
+    fn the_callback_wire_struct_is_only_emitted_when_used() {
+        let (files, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run(x: i32) {
+                unimplemented!()
+            }
+        }));
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        assert!(!files.contains_key("DiplomatCallback.cs"));
+    }
+
+    #[test]
+    fn a_callback_can_return_an_enum_or_a_struct() {
+        let (files, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run(pick: impl Fn() -> Level, make: impl Fn(Level) -> Point) {
+                unimplemented!()
+            }
+        }));
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        let holder = files.get("Holder.cs").expect("expected Holder.cs output");
+        assert!(
+            holder.contains("Run(Func<Level> pick, Func<Level, Point> make)"),
+            "got:
+{holder}"
+        );
+        let pick = files
+            .get("Callback_Holder_run_pick.cs")
+            .expect("expected the enum callback glue");
+        assert!(
+            pick.contains("private delegate Level Run(IntPtr data);"),
+            "an enum crosses as itself, got:
+{pick}"
+        );
+        let make = files
+            .get("Callback_Holder_run_make.cs")
+            .expect("expected the struct callback glue");
+        assert!(
+            make.contains("private delegate Raw.Point Run(IntPtr data, Level arg0);"),
+            "a struct crosses in its raw layout, got:
+{make}"
+        );
+        assert!(
+            make.contains("(arg0).AsFFI();"),
+            "the delegate's struct is converted on the way back, got:
+{make}"
+        );
+    }
+
+    #[test]
+    fn unsupported_callback_shapes_are_rejected() {
+        let cases = [
+            (
+                quote! {
+                    pub fn run(f: impl Fn() -> Result<(), ()>) {
+                        unimplemented!()
+                    }
+                },
+                "callback `f` returns a type that is not supported yet",
+            ),
+            (
+                quote! {
+                    pub fn run(f: impl Fn(Box<Holder>)) {
+                        unimplemented!()
+                    }
+                },
+                "callback `f` takes a parameter type that is not supported yet",
+            ),
+        ];
+
+        for (methods, expected) in cases {
+            let (files, errors) = run_dotnet(callback_test_module(methods));
+            assert!(
+                errors.iter().any(|e| e.contains(expected)),
+                "expected `{expected}`, got: {errors:?}"
+            );
+            assert!(!files.contains_key("Callback_Holder_run_f.cs"));
+        }
     }
 }
