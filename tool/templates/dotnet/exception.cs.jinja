@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 
 namespace {{ namespace }};
@@ -11,16 +12,21 @@ public class {{ exception_name }} : Exception
 {
     public {{ error }} Inner { get; }
 
-    public {{ exception_name }}({{ error }} inner) : base(
+    public {{ exception_name }}({{ error }} inner) : this(inner, null)
+    {
+    }
+
+    public {{ exception_name }}({{ error }} inner, Exception? innerException) : base(
         {%- if error.is_opaque() %}
         {%- if let Some(method) = message_method %}
-        inner.{{ method }}()
+        inner.{{ method }}(),
         {%- else %}
-        $"{{ error }}: {inner}"
+        $"{{ error }}: {inner}",
         {%- endif %}
         {%- else %}
-        $"{{ error }}: {inner}"
+        $"{{ error }}: {inner}",
         {%- endif %}
+        innerException
     )
     {
         Inner = inner;

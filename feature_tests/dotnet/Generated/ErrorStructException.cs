@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 
 namespace Somelib;
@@ -11,8 +12,13 @@ public class ErrorStructException : Exception
 {
     public ErrorStruct Inner { get; }
 
-    public ErrorStructException(ErrorStruct inner) : base(
-        $"ErrorStruct: {inner}"
+    public ErrorStructException(ErrorStruct inner) : this(inner, null)
+    {
+    }
+
+    public ErrorStructException(ErrorStruct inner, Exception? innerException) : base(
+        $"ErrorStruct: {inner}",
+        innerException
     )
     {
         Inner = inner;

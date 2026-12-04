@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 
 namespace Somelib;
@@ -11,8 +12,13 @@ public class MyZstException : Exception
 {
     public MyZst Inner { get; }
 
-    public MyZstException(MyZst inner) : base(
-        $"MyZst: {inner}"
+    public MyZstException(MyZst inner) : this(inner, null)
+    {
+    }
+
+    public MyZstException(MyZst inner, Exception? innerException) : base(
+        $"MyZst: {inner}",
+        innerException
     )
     {
         Inner = inner;

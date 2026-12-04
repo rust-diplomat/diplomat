@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 
 namespace Somelib;
@@ -11,8 +12,13 @@ public class ErrorEnumException : Exception
 {
     public ErrorEnum Inner { get; }
 
-    public ErrorEnumException(ErrorEnum inner) : base(
-        $"ErrorEnum: {inner}"
+    public ErrorEnumException(ErrorEnum inner) : this(inner, null)
+    {
+    }
+
+    public ErrorEnumException(ErrorEnum inner, Exception? innerException) : base(
+        $"ErrorEnum: {inner}",
+        innerException
     )
     {
         Inner = inner;

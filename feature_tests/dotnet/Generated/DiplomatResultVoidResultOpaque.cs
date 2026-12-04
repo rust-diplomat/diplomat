@@ -19,4 +19,15 @@ internal partial struct DiplomatResultVoidResultOpaque
 
     public DiplomatBool IsOk;
     public unsafe ResultOpaque* Err => !IsOk ? _inner.err : throw new InvalidOperationException("Result does not contain Err value");
+
+    internal static DiplomatResultVoidResultOpaque FromOk() => new DiplomatResultVoidResultOpaque
+    {
+        IsOk = true,
+    };
+
+    internal static unsafe DiplomatResultVoidResultOpaque FromErr(ResultOpaque* err) => new DiplomatResultVoidResultOpaque
+    {
+        _inner = new InnerUnion { err = err },
+        IsOk = false,
+    };
 }

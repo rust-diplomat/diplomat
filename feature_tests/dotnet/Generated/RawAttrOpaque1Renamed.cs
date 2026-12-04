@@ -15,6 +15,9 @@ internal partial struct AttrOpaque1Renamed
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "namespace_AttrOpaque1_new", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern AttrOpaque1Renamed* totally_not_New();
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "namespace_AttrOpaque1_test_namespaced_callback", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern void TestNamespacedCallback(DiplomatCallback t);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "namespace_AttrOpaque1_mac_test", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern int MacTest();
 
