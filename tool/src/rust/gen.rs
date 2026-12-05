@@ -143,15 +143,15 @@ impl ItemGenContext<'_, '_> {
                 format!("<{}>", vec!["'_"; names.len()].join(", ")),
             )
         };
-        // Lifetimes are invariant unless the library promises they can be shortened
-        if !names.is_empty() && !def.covariant {
+        // `#[diplomat::bridge]` checks that lifetimes not marked invariant can be shortened
+        if !names.is_empty() && def.invariant {
             self.used_types.invariant.set(true);
         }
         let markers: Vec<_> = names
             .iter()
-            .map(|name| match def.covariant {
-                true => format!("&{name} ()"),
-                false => format!("crate::Invariant<{name}>"),
+            .map(|name| match def.invariant {
+                true => format!("crate::Invariant<{name}>"),
+                false => format!("&{name} ()"),
             })
             .collect();
         let invariant = match markers.as_slice() {
@@ -847,8 +847,8 @@ struct OpaqueTemplate<'a> {
     generics: String,
     /// As many elided lifetimes, e.g. `<'_, '_>`
     anon_generics: String,
-    /// One marker per lifetime parameter: `crate::Invariant<'a>`, or `&'a ()` for
-    /// `#[diplomat::covariant]` types
+    /// One marker per lifetime parameter: `&'a ()`, or `crate::Invariant<'a>` for
+    /// `#[diplomat::invariant]` types
     invariant: String,
     dtor_abi_name: &'a str,
     impls: Vec<ImplBlock>,
@@ -1117,13 +1117,14 @@ mod test {
         let module = quote! {
             #[diplomat::bridge]
             mod ffi {
-                /// Invariant: not marked `#[diplomat::covariant]`
+                /// Invariant: marked `#[diplomat::invariant]`
                 #[diplomat::opaque]
-                struct Foo<'a>(&'a DiplomatStr);
+                #[diplomat::invariant]
+                struct Foo<'a>(core::cell::RefCell<&'a DiplomatStr>);
 
+                /// Covariant: the default
                 #[diplomat::opaque]
-                #[diplomat::covariant]
-                struct Bar<'b, 'a: 'b>(&'b Foo<'a>);
+                struct Bar<'b, 'a: 'b>(&'b DiplomatStr, &'a DiplomatStr);
 
                 impl<'a> Foo<'a> {
                     pub fn new(x: &'a DiplomatStr) -> Box<Self> {

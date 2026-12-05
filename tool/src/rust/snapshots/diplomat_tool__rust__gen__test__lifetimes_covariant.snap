@@ -2,6 +2,7 @@
 source: tool/src/rust/gen.rs
 expression: "gen_type(module, \"Bar\")"
 ---
+/// Covariant: the default
 #[repr(C)]
 pub struct Bar<'b, 'a> {
     // Lives in the library's memory, so it is only ever reached through `&`, `&mut`

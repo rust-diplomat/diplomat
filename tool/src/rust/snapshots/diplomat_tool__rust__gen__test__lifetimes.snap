@@ -2,7 +2,7 @@
 source: tool/src/rust/gen.rs
 expression: "gen_type(module.clone(), \"Foo\")"
 ---
-/// Invariant: not marked `#[diplomat::covariant]`
+/// Invariant: marked `#[diplomat::invariant]`
 #[repr(C)]
 pub struct Foo<'a> {
     // Lives in the library's memory, so it is only ever reached through `&`, `&mut`

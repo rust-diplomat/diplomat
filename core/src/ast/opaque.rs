@@ -21,8 +21,8 @@ pub struct OpaqueType {
     pub attrs: Attrs,
     /// The ABI name of the generated destructor
     pub dtor_abi_name: Ident,
-    /// Whether the type is marked `#[diplomat::covariant]`
-    pub covariant: bool,
+    /// Whether the type is marked `#[diplomat::invariant]`
+    pub invariant: bool,
 }
 
 impl OpaqueType {
@@ -44,7 +44,7 @@ impl OpaqueType {
             methods: vec![],
             mutability,
             attrs,
-            covariant: Self::is_covariant(&strct.attrs),
+            invariant: Self::is_invariant(&strct.attrs),
         }
     }
 
@@ -66,15 +66,15 @@ impl OpaqueType {
             methods: vec![],
             mutability,
             attrs,
-            covariant: Self::is_covariant(&enm.attrs),
+            invariant: Self::is_invariant(&enm.attrs),
         }
     }
 
-    /// Whether `#[diplomat::covariant]` is among `attrs`
-    fn is_covariant(attrs: &[syn::Attribute]) -> bool {
+    /// Whether `#[diplomat::invariant]` is among `attrs`
+    fn is_invariant(attrs: &[syn::Attribute]) -> bool {
         attrs
             .iter()
-            .any(|attr| attr.path().to_token_stream().to_string() == "diplomat :: covariant")
+            .any(|attr| attr.path().to_token_stream().to_string() == "diplomat :: invariant")
     }
 
     fn dtor_abi_name(name: &Ident, attrs: &Attrs) -> Ident {

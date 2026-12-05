@@ -1,9 +1,10 @@
-//! The lifetime of an opaque cannot be shortened unless it is marked
-//! `#[diplomat::covariant]`, since the library does not say whether that is safe.
-use diplomat_feature_tests_rust::One;
+//! The lifetime of an opaque marked `#[diplomat::invariant]` cannot be shortened.
+use diplomat_feature_tests_rust::StoredBorrowHolder;
 
-fn shorten<'short, 'long: 'short>(one: &'short One<'long>) -> &'short One<'short> {
-    one
+fn shorten<'short, 'long: 'short>(
+    holder: &'short StoredBorrowHolder<'long>,
+) -> &'short StoredBorrowHolder<'short> {
+    holder
 }
 
 fn main() {}

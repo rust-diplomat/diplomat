@@ -5,7 +5,7 @@ pub struct Two<'a, 'b> {
     // whether that would be safe.
     _private: [u8; 0],
     _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
-    _lifetimes: core::marker::PhantomData<(crate::Invariant<'a>, crate::Invariant<'b>)>,
+    _lifetimes: core::marker::PhantomData<(&'a (), &'b ())>,
 }
 
 // Safety: `Two_destroy` frees a `Box<Two>` returned by the library.

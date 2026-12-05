@@ -7,7 +7,7 @@
 //! when using the `#[diplomat::bridge]` macro.
 
 use proc_macro2::{Span, TokenStream};
-use quote::{quote, ToTokens};
+use quote::{quote, quote_spanned, ToTokens};
 use syn::{spanned::Spanned, *};
 
 use diplomat_core::ast::{self, StdlibOrDiplomat};
@@ -486,7 +486,7 @@ impl AttributeInfo {
                         || seg == "demo"
                         || seg == "docs"
                         || seg == "include"
-                        || seg == "covariant"
+                        || seg == "invariant"
                     {
                         // diplomat-tool reads these, not diplomat::bridge.
                         // throw them away so rustc doesn't complain about unknown attributes
@@ -515,6 +515,63 @@ impl AttributeInfo {
     }
 }
 
+/// Checks that an opaque not marked `#[diplomat::invariant]` really is covariant in
+/// each of its lifetimes. Backends that track lifetimes rely on it, and only rustc,
+/// here in the library, can see the fields that decide it: for each lifetime
+/// `'x`, `&Type<.., 'x, ..>` must coerce to `&Type<.., 'short, ..>` for any shorter
+/// `'short`. The functions are never called. Errors point at the type, at `span`.
+fn gen_covariance_check(
+    type_ident: &syn::Ident,
+    span: Span,
+    lifetime_env: &ast::LifetimeEnv,
+    cfg: &proc_macro2::TokenStream,
+) -> Item {
+    let generics: syn::Generics = syn::parse_quote! { <#lifetime_env> };
+    let params: Vec<&syn::LifetimeParam> = generics.lifetimes().collect();
+    let short: syn::Lifetime = syn::parse_quote! { '__diplomat_short };
+    let checks = params.iter().map(|shortened| {
+        let subst = |lifetime: &syn::Lifetime| {
+            if *lifetime == shortened.lifetime {
+                short.clone()
+            } else {
+                lifetime.clone()
+            }
+        };
+        let args = params.iter().map(|p| &p.lifetime);
+        let short_args = params.iter().map(|p| subst(&p.lifetime));
+        // The bounds of the type must still hold once `'x` is replaced
+        let bounds = params.iter().flat_map(|p| {
+            p.bounds.iter().map(|bound| {
+                let (longer, shorter) = (subst(&p.lifetime), subst(bound));
+                quote! { #longer: #shorter }
+            })
+        });
+        let longer = &shortened.lifetime;
+        quote_spanned! {span=>
+            fn check<#short, #(#params),*>(
+                x: &#short #type_ident<#(#args),*>,
+            ) -> &#short #type_ident<#(#short_args),*>
+            where
+                #longer: #short,
+                #(#bounds,)*
+            {
+                x
+            }
+        }
+    });
+    syn::parse_quote! {
+        #cfg
+        #[allow(dead_code, deprecated)]
+        const _: () = {
+            #(
+                const _: () = {
+                    #checks
+                };
+            )*
+        };
+    }
+}
+
 fn gen_bridge(mut input: ItemMod) -> ItemMod {
     // The module cloned for includes only.
     // This avoids defining multiple items twice (like macros).
@@ -539,6 +596,16 @@ fn gen_bridge(mut input: ItemMod) -> ItemMod {
     // Clean out any diplomat attributes so Rust doesn't get mad
     let _attrs = AttributeInfo::extract(&mut input.attrs);
     let (brace, mut new_contents) = input.content.unwrap();
+
+    // Where each type is declared, to point errors about it there
+    let type_spans: std::collections::HashMap<String, Span> = new_contents
+        .iter()
+        .filter_map(|item| match item {
+            Item::Struct(s) => Some((s.ident.to_string(), s.ident.span())),
+            Item::Enum(e) => Some((e.ident.to_string(), e.ident.span())),
+            _ => None,
+        })
+        .collect();
 
     new_contents.push(parse2(quote! { use diplomat_runtime::*; }).unwrap());
     new_contents.push(parse2(quote! { use core::ffi::c_void; }).unwrap());
@@ -658,6 +725,16 @@ fn gen_bridge(mut input: ItemMod) -> ItemMod {
                 #[allow(deprecated)]
                 extern "C" fn #destroy_ident #lifetime_defs(this: Box<#type_ident #lifetimes>) {}
             }));
+
+            if !opaque.invariant {
+                if let Some(lifetime_env) = custom_type.lifetimes().filter(|env| !env.is_empty()) {
+                    let span = type_spans
+                        .get(&type_ident.to_string())
+                        .copied()
+                        .unwrap_or_else(Span::call_site);
+                    new_contents.push(gen_covariance_check(&type_ident, span, lifetime_env, &cfg));
+                }
+            }
         }
     }
 
@@ -830,7 +907,7 @@ macro_rules! expose_attrs {
     }
 }
 
-expose_attrs! {opaque, opaque_mut, covariant, attr, demo, docs, config, include, skip_private_items}
+expose_attrs! {opaque, opaque_mut, invariant, attr, demo, docs, config, include, skip_private_items}
 
 #[cfg(test)]
 mod tests {

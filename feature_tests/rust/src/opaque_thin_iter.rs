@@ -5,7 +5,7 @@ pub struct OpaqueThinIter<'a> {
     // whether that would be safe.
     _private: [u8; 0],
     _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
-    _lifetimes: core::marker::PhantomData<crate::Invariant<'a>>,
+    _lifetimes: core::marker::PhantomData<&'a ()>,
 }
 
 impl<'a> OpaqueThinIter<'a> {

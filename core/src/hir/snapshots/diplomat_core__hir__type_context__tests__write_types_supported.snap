@@ -462,7 +462,7 @@ TypeContext {
                 optioned: false,
                 results: [],
             },
-            covariant: false,
+            invariant: false,
         },
     ],
     enums: [],

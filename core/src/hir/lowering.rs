@@ -445,7 +445,7 @@ impl<'ast> LoweringContext<'ast> {
             special_method_presence,
             dtor_abi_name?,
         );
-        def.covariant = ast_opaque.covariant;
+        def.invariant = ast_opaque.invariant;
         self.attr_validator.validate(
             &def.attrs,
             AttributeContext::Type(TypeDef::from(&def)),
