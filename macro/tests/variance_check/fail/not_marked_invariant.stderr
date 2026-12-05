@@ -1,5 +1,5 @@
 error: lifetime may not live long enough
- --> tests/borrow_check/fail/not_marked_invariant.rs:6:16
+ --> tests/variance_check/fail/not_marked_invariant.rs:6:16
   |
 3 | #[diplomat::bridge]
   | -------------------

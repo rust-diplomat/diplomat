@@ -15,6 +15,3 @@ publish = false
 diplomat-feature-tests = { path = ".." }
 # Checks that misusing borrowed opaques fails to compile (`tests/borrow_check.rs`).
 trybuild = "1"
-# For the cases that declare their own bridge (`tests/borrow_check/*/*invariant*.rs`).
-diplomat = { path = "../../macro" }
-diplomat-runtime = { path = "../../runtime" }
