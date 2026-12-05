@@ -35,6 +35,9 @@
 {%- for statement in method.inputs.validation_statements %}
 {{ extra_indent }}            {{ statement }}
 {%- endfor %}
+{%- for statement in method.inputs.callback_box_statements %}
+{{ extra_indent }}            {{ statement }}
+{%- endfor %}
 {%- for statement in method.inputs.to_bytes_statements %}
 {{ extra_indent }}            {{ statement }}
 {%- endfor %}
@@ -74,6 +77,24 @@
 {{ bi }}DiplomatWrite writeable = new DiplomatWrite();
 {{ bi }}try
 {{ bi }}{
+    {%- if method.inputs.has_guarded_callbacks() %}
+        {%- for cb in method.inputs.callback_bindings %}
+{{ bi }}    DiplomatCallback {{ cb.local_name }} = default;
+        {%- endfor %}
+{{ bi }}    try
+{{ bi }}    {
+        {%- for cb in method.inputs.callback_bindings %}
+{{ bi }}        {{ cb.local_name }} = {{ cb.create_expr }};
+        {%- endfor %}
+{{ bi }}    }
+{{ bi }}    catch
+{{ bi }}    {
+        {%- for cb in method.inputs.callback_bindings %}
+{{ bi }}        {{ cb.local_name }}.Free();
+        {%- endfor %}
+{{ bi }}        throw;
+{{ bi }}    }
+    {%- endif %}
     {%- if method.error_info.is_some() %}
 {{ bi }}    var result = Raw.{{ name }}.{{ method.name }}({{ method.raw_call_args_with_writer() }});
     {%- for keep_alive in method.keep_alive_statements() %}
@@ -95,7 +116,26 @@
 {{ bi }}{
 {{ bi }}    writeable.Dispose();
 {{ bi }}}
-{%- else if method.error_info.is_some() %}
+{%- else %}
+{%- if method.inputs.has_guarded_callbacks() %}
+{%- for cb in method.inputs.callback_bindings %}
+{{ bi }}DiplomatCallback {{ cb.local_name }} = default;
+{%- endfor %}
+{{ bi }}try
+{{ bi }}{
+{%- for cb in method.inputs.callback_bindings %}
+{{ bi }}    {{ cb.local_name }} = {{ cb.create_expr }};
+{%- endfor %}
+{{ bi }}}
+{{ bi }}catch
+{{ bi }}{
+{%- for cb in method.inputs.callback_bindings %}
+{{ bi }}    {{ cb.local_name }}.Free();
+{%- endfor %}
+{{ bi }}    throw;
+{{ bi }}}
+{%- endif %}
+{%- if method.error_info.is_some() %}
 {{ bi }}var result = {{ method.raw_call_expr(name) }};
 {%- for keep_alive in method.keep_alive_statements() %}
 {{ bi }}{{ keep_alive }}
@@ -118,6 +158,7 @@
 {{ bi }}{{ keep_alive }}
 {%- endfor %}
 {{ bi }}{{ method.success_return_statement("result") }}
+{%- endif %}
 {%- endif %}
 {%- if !method.inputs.fix_statements.is_empty() %}
 {{ method.fix_indent(extra_indent) }}}

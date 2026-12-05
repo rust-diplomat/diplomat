@@ -11,4 +11,14 @@ internal partial struct DiplomatResultVoidUnit
 {
 
     public DiplomatBool IsOk;
+
+    internal static DiplomatResultVoidUnit FromOk() => new DiplomatResultVoidUnit
+    {
+        IsOk = true,
+    };
+
+    internal static DiplomatResultVoidUnit FromErr() => new DiplomatResultVoidUnit
+    {
+        IsOk = false,
+    };
 }

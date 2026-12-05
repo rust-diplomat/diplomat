@@ -19,4 +19,15 @@ internal partial struct DiplomatResultRenamedStructWithAttrsUnit
 
     public DiplomatBool IsOk;
     public RenamedStructWithAttrs Ok => IsOk ? _inner.ok : throw new InvalidOperationException("Result does not contain Ok value");
+
+    internal static DiplomatResultRenamedStructWithAttrsUnit FromOk(RenamedStructWithAttrs ok) => new DiplomatResultRenamedStructWithAttrsUnit
+    {
+        _inner = new InnerUnion { ok = ok },
+        IsOk = true,
+    };
+
+    internal static DiplomatResultRenamedStructWithAttrsUnit FromErr() => new DiplomatResultRenamedStructWithAttrsUnit
+    {
+        IsOk = false,
+    };
 }

@@ -118,7 +118,7 @@ impl DotnetResult {
             result_struct_name: DotnetResultName(format!(
                 "DiplomatResult{}{}",
                 ok_result.name_token(),
-                error
+                error.name_token()
             )),
             exception_name,
             ok_result,
@@ -157,7 +157,10 @@ pub(crate) enum DotnetErrorType {
     // Indicates Optional values
     Primitive(DotnetPrimitives),
     Opaque(String),
-    Enum(String),
+    Enum {
+        name: String,
+        ffi_error_variant: Option<String>,
+    },
     Struct {
         name: String,
         is_zst: bool,
@@ -190,6 +193,7 @@ impl ErrorInfo {
         &self,
         raw_expr: R,
         dependencies: &[String],
+        callback_exception_expr: Option<&str>,
     ) -> String
     where
         R: TryInto<RawExpr>,
@@ -205,6 +209,14 @@ impl ErrorInfo {
         }
 
         let inner = self.error.exception_inner_expr(raw_expr, dependencies);
+        if let (Some((enum_name, variant)), Some(ex_expr)) =
+            (self.error.ffi_error_variant(), callback_exception_expr)
+        {
+            return format!(
+                "throw new {}({inner}, {inner} == {enum_name}.{variant} ? {ex_expr} : null);",
+                self.exception_name
+            );
+        }
         format!("throw new {}({inner});", self.exception_name)
     }
 }
@@ -230,10 +242,7 @@ impl DotnetErrorType {
                 let opaque_name = ctx.opaque_name(opaque_path);
                 DotnetErrorType::Opaque(opaque_name)
             }
-            Type::Enum(enum_path) => {
-                let enum_name = ctx.enum_name(enum_path);
-                DotnetErrorType::Enum(enum_name)
-            }
+            Type::Enum(enum_path) => Self::enum_error(enum_path, ctx),
             Type::Struct(struct_path) => {
                 let struct_name = ctx.returnable_struct_name(struct_path)?;
                 let is_zst = match struct_path.resolve(ctx.tcx) {
@@ -252,6 +261,33 @@ impl DotnetErrorType {
                 return None;
             }
         })
+    }
+
+    pub(crate) fn enum_error(
+        enum_path: &diplomat_core::hir::EnumPath,
+        ctx: &ItemGenContext,
+    ) -> Self {
+        let name = ctx.enum_name(enum_path);
+        let ffi_error_variant = enum_path
+            .resolve(ctx.tcx)
+            .variants
+            .iter()
+            .find(|v| v.attrs.ffi_error)
+            .map(|v| ctx.formatter.fmt_enum_variant(v).into_owned());
+        DotnetErrorType::Enum {
+            name,
+            ffi_error_variant,
+        }
+    }
+
+    pub(crate) fn ffi_error_variant(&self) -> Option<(&str, &str)> {
+        match self {
+            DotnetErrorType::Enum {
+                name,
+                ffi_error_variant: Some(variant),
+            } => Some((name.as_str(), variant.as_str())),
+            _ => None,
+        }
     }
 
     pub(crate) fn raw(&self) -> String {
@@ -295,6 +331,21 @@ impl DotnetErrorType {
         }
     }
 
+    pub(crate) fn write_union_field(&self, expr: &str) -> String {
+        if self.is_bool() {
+            format!("{expr} ? (byte)1 : (byte)0")
+        } else {
+            expr.to_string()
+        }
+    }
+
+    pub(crate) fn name_token(&self) -> String {
+        match self {
+            DotnetErrorType::Primitive(p) => p.name_token().to_string(),
+            _ => self.to_string(),
+        }
+    }
+
     pub(crate) fn is_opaque(&self) -> bool {
         matches!(self, DotnetErrorType::Opaque(_))
     }
@@ -318,7 +369,7 @@ impl DotnetErrorType {
         match self {
             DotnetErrorType::Primitive(p) => format!("primitive:{p}"),
             DotnetErrorType::Opaque(name) => format!("opaque:{name}"),
-            DotnetErrorType::Enum(name) => format!("enum:{name}"),
+            DotnetErrorType::Enum { name, .. } => format!("enum:{name}"),
             DotnetErrorType::Struct { name, .. } => format!("struct:{name}"),
             DotnetErrorType::Unit => "unit".to_string(),
         }
@@ -341,7 +392,7 @@ impl DotnetErrorType {
         if matches!(self, DotnetErrorType::Unit) {
             return "InvalidOperationException".to_string();
         }
-        let mut name = self.to_string();
+        let mut name = self.name_token();
         if let Some(trim_suffix) = trim_suffix {
             if let Some(trimmed) = name.strip_suffix(trim_suffix) {
                 name = trimmed.to_string();
@@ -370,7 +421,7 @@ impl DotnetErrorType {
                 format!("{name}.FromFFI({raw_expr})")
             }
             DotnetErrorType::Unit => unreachable!("unit errors do not carry an inner value"),
-            DotnetErrorType::Primitive(_) | DotnetErrorType::Enum(_) => raw_expr.to_string(),
+            DotnetErrorType::Primitive(_) | DotnetErrorType::Enum { .. } => raw_expr.to_string(),
         }
     }
 }
@@ -379,7 +430,9 @@ impl Display for DotnetErrorType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             DotnetErrorType::Primitive(p) => write!(f, "{}", p),
-            DotnetErrorType::Opaque(name) | DotnetErrorType::Enum(name) => write!(f, "{}", name),
+            DotnetErrorType::Opaque(name) | DotnetErrorType::Enum { name, .. } => {
+                write!(f, "{}", name)
+            }
             DotnetErrorType::Struct { name, .. } => write!(f, "{}", name),
             // Unit's name appears in the `{Ok}{Err}` result-struct key
             // (so two methods returning `Result<T1, ()>` and `Result<T2, ()>`

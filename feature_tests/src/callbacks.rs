@@ -84,11 +84,94 @@ pub mod ffi {
             cb(a);
         }
         #[diplomat::cfg(supports = "callback_returns_must_be_fallible")]
+        #[diplomat::attr(dotnet, disable)]
         pub fn test_opaque_cb_arg_fallible<'a>(
             cb: impl Fn(&mut MyString) -> Result<(), FFIError>,
             a: &'a mut MyString,
         ) {
             cb(a).unwrap();
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_disposable_opaque_cb_arg<'a>(
+            cb: impl Fn(&mut CallbackBuffer) -> Result<(), FFIError>,
+            a: &'a mut CallbackBuffer,
+        ) {
+            cb(a).unwrap();
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_slices_cb(
+            empty: bool,
+            cb: impl Fn(
+                &[u8],
+                &[u16],
+                &[u32],
+                &str,
+                &diplomat_runtime::DiplomatUnvalidatedUtf8,
+                &diplomat_runtime::DiplomatUnvalidatedUtf16,
+            ) -> Result<bool, FFIError>,
+        ) -> Result<bool, FFIError> {
+            if empty {
+                cb(&[], &[], &[], "", b"", &[])
+            } else {
+                let utf16: Vec<u16> = "hi😀".encode_utf16().collect();
+                cb(
+                    &[1, 2, 255],
+                    &[10, 65535],
+                    &[100, 0xDEAD_BEEF],
+                    "hello",
+                    b"\xff\x00raw",
+                    &utf16,
+                )
+            }
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_enum_and_struct_return_cb(
+            flag: bool,
+            cb_enum: impl Fn(bool, FFIError) -> Result<FFIError, FFIError>,
+            cb_struct: impl Fn(CallbackTestingStruct) -> Result<CallbackTestingStruct, FFIError>,
+        ) -> Result<CallbackTestingStruct, FFIError> {
+            let err_val = cb_enum(flag, FFIError::User)?;
+            let input = CallbackTestingStruct {
+                x: if flag { 10 } else { -10 },
+                y: if matches!(err_val, FFIError::User) {
+                    20
+                } else {
+                    30
+                },
+            };
+            cb_struct(input)
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_owned_opaque_cb(
+            include_optional: bool,
+            cb: impl Fn(&str, Box<CallbackBuffer>, Option<Box<CallbackBuffer>>) -> Result<(), FFIError>,
+        ) -> Result<(), FFIError> {
+            let first = Box::new(CallbackBuffer("owned-first".into()));
+            let second = include_optional.then(|| Box::new(CallbackBuffer("owned-second".into())));
+            cb("tag", first, second)
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_shared_and_opt_opaque_cb<'a>(
+            pass_some: bool,
+            a: &'a CallbackBuffer,
+            cb: impl Fn(&CallbackBuffer, Option<&CallbackBuffer>) -> Result<(), FFIError>,
+        ) -> Result<(), FFIError> {
+            cb(a, pass_some.then_some(a))
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_mut_opaque_cb_fallible<'a>(
+            a: &'a mut CallbackBuffer,
+            cb: impl Fn(&mut CallbackBuffer) -> Result<(), FFIError>,
+        ) -> Result<(), FFIError> {
+            cb(a)
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_two_action_callbacks(
+            f: impl Fn() -> Result<(), FFIError>,
+            g: impl Fn() -> Result<(), FFIError>,
+        ) -> Result<(), FFIError> {
+            f()?;
+            g()
         }
 
         #[diplomat::cfg(not(supports = "callback_returns_must_be_fallible"))]
@@ -147,7 +230,7 @@ pub mod ffi {
             assert_eq!(out.as_ref().err().cloned(), Some(10));
         }
 
-        #[diplomat::attr(kotlin, disable)]
+        #[diplomat::attr(any(kotlin, dotnet), disable)]
         pub fn test_result_opaque<'a>(
             t: impl Fn() -> Result<&'a crate::structs::ffi::Opaque, FFIError>,
             w: &mut DiplomatWrite,
@@ -170,7 +253,7 @@ pub mod ffi {
             assert_eq!(out.a.into_option().unwrap().into_a(), 42);
         }
 
-        #[diplomat::attr(kotlin, disable)]
+        #[diplomat::attr(any(kotlin, dotnet), disable)]
         pub fn test_str_conversion<'a>(
             t: impl Fn() -> Result<DiplomatUnvalidatedUtf8Slice<'a>, FFIError>,
         ) {
@@ -179,13 +262,13 @@ pub mod ffi {
             assert_eq!(str, "Slice conversion test string");
         }
 
-        #[diplomat::attr(kotlin, disable)]
+        #[diplomat::attr(any(kotlin, dotnet), disable)]
         pub fn test_slice_conversion<'a>(t: impl Fn() -> Result<&'a [f64], FFIError>) {
             let sl = t().expect("Could not get f64 slice.");
             assert_eq!(sl[1], 2.0);
         }
 
-        #[diplomat::attr(kotlin, disable)]
+        #[diplomat::attr(any(kotlin, dotnet), disable)]
         pub fn test_result_option_struct_conversion(
             t: impl Fn() -> Result<DiplomatOption<MyStruct>, FFIError>,
         ) {
@@ -197,7 +280,7 @@ pub mod ffi {
             assert_eq!(st.into_a(), 5);
         }
 
-        #[diplomat::attr(kotlin, disable)]
+        #[diplomat::attr(any(kotlin, dotnet), disable)]
         pub fn test_struct_slice_conversion<'a>(
             t: impl Fn() -> Result<&'a [crate::structs::ffi::PrimitiveStruct], FFIError>,
         ) {
@@ -287,8 +370,30 @@ pub mod ffi {
         }
     }
 
+    #[diplomat::attr(not(dotnet), disable)]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    #[diplomat::opaque_mut]
+    pub struct CallbackBuffer(String);
+
+    impl CallbackBuffer {
+        #[diplomat::attr(auto, constructor)]
+        pub fn new(v: &str) -> Box<Self> {
+            Box::new(Self(v.to_owned()))
+        }
+
+        pub fn set(&mut self, v: &str) {
+            self.0 = v.to_owned();
+        }
+
+        pub fn get(&self, write: &mut diplomat_runtime::DiplomatWrite) {
+            use std::fmt::Write as _;
+            let _ = write!(write, "{}", self.0);
+        }
+    }
+
     // FIXME: https://github.com/rust-diplomat/diplomat/issues/1204
     #[diplomat::cfg(all(supports = "callbacks", not(kotlin)))]
+    #[diplomat::attr(dotnet, disable)]
     #[diplomat::opaque_mut]
     pub struct OpaqueCallbacks;
 

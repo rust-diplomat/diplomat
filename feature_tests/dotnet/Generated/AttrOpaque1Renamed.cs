@@ -121,6 +121,15 @@ public partial class AttrOpaque1Renamed: IDisposable
         }
     }
 
+    public static void TestNamespacedCallback(Action t)
+    {
+        unsafe
+        {
+            if (t == null) throw new ArgumentNullException(nameof(t));
+            Raw.AttrOpaque1Renamed.TestNamespacedCallback(Callback_namespace_AttrOpaque1_test_namespaced_callback__t.Create(t));
+        }
+    }
+
     public static int MacTest()
     {
         unsafe
