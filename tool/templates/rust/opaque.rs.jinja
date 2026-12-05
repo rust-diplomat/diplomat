@@ -1,20 +1,23 @@
 {{ docs }}#[repr(C)]
-pub struct {{ ty_name }} {
+pub struct {{ ty_name }}{{ generics }} {
     // Lives in the library's memory, so it is only ever reached through `&`, `&mut`
     // or `DiplomatBox`. Not `Send`, `Sync` or `Unpin`: the library does not say
     // whether that would be safe.
     _private: [u8; 0],
     _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
+{%- if !generics.is_empty() %}
+    _lifetimes: core::marker::PhantomData<{{ invariant }}>,
+{%- endif %}
 }
 {%- include "rust/methods.rs.jinja" %}
 
 // Safety: `{{ dtor_abi_name }}` frees a `Box<{{ ty_name }}>` returned by the library.
-unsafe impl crate::DiplomatOpaque for {{ ty_name }} {
+unsafe impl{{ generics }} crate::DiplomatOpaque for {{ ty_name }}{{ generics }} {
     unsafe fn destroy(ptr: *mut Self) {
         {{ dtor_abi_name }}(ptr)
     }
 }
 
 extern "C" {
-    fn {{ dtor_abi_name }}(this: *mut {{ ty_name }});
+    fn {{ dtor_abi_name }}(this: *mut {{ ty_name }}{{ anon_generics }});
 }

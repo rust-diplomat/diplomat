@@ -3,37 +3,50 @@ source: tool/src/rust/gen.rs
 expression: "gen_type(module, \"MyView\")"
 ---
 #[repr(C)]
-pub struct MyView {
+pub struct MyView<'a> {
     // Lives in the library's memory, so it is only ever reached through `&`, `&mut`
     // or `DiplomatBox`. Not `Send`, `Sync` or `Unpin`: the library does not say
     // whether that would be safe.
     _private: [u8; 0],
     _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
+    _lifetimes: core::marker::PhantomData<&'a ()>,
 }
 
-impl MyView {
-    pub fn read(&self, s: &[u8]) -> i32 {
+impl<'a> MyView<'a> {
+    /// The library may keep `s` in `self`
+    pub fn keep<'anon_0>(&'anon_0 self, s: &'a [u8]) {
+        unsafe { MyView_keep(self, crate::DiplomatSlice::new(s)) }
+    }
+
+    /// `'b` outlives `'a`, so the library may keep `s` in `self`
+    pub fn keep_longer<'b, 'anon_0>(&'anon_0 self, s: &'b [u8]) where 'b: 'a {
+        unsafe { MyView_keep_longer(self, crate::DiplomatSlice::new(s)) }
+    }
+
+    pub fn read<'anon_0, 'anon_1>(&'anon_0 self, s: &'anon_1 [u8]) -> i32 {
         unsafe { MyView_read(self, crate::DiplomatSlice::new(s)) }
     }
 
     /// `'b` may be shorter than `'a`, so `s` cannot be kept in `self`
-    pub fn read_shorter(&self, s: &[u8]) -> i32 {
+    pub fn read_shorter<'b>(&'b self, s: &'b [u8]) -> i32 where 'a: 'b {
         unsafe { MyView_read_shorter(self, crate::DiplomatSlice::new(s)) }
     }
 }
 
 extern "C" {
-    fn MyView_read(this: *const MyView, s: crate::DiplomatSlice<u8>) -> i32;
-    fn MyView_read_shorter(this: *const MyView, s: crate::DiplomatSlice<u8>) -> i32;
+    fn MyView_keep<'a>(this: *const MyView<'a>, s: crate::DiplomatSlice<u8>);
+    fn MyView_keep_longer<'a>(this: *const MyView<'a>, s: crate::DiplomatSlice<u8>);
+    fn MyView_read<'a>(this: *const MyView<'a>, s: crate::DiplomatSlice<u8>) -> i32;
+    fn MyView_read_shorter<'a>(this: *const MyView<'a>, s: crate::DiplomatSlice<u8>) -> i32;
 }
 
 // Safety: `MyView_destroy` frees a `Box<MyView>` returned by the library.
-unsafe impl crate::DiplomatOpaque for MyView {
+unsafe impl<'a> crate::DiplomatOpaque for MyView<'a> {
     unsafe fn destroy(ptr: *mut Self) {
         MyView_destroy(ptr)
     }
 }
 
 extern "C" {
-    fn MyView_destroy(this: *mut MyView);
+    fn MyView_destroy(this: *mut MyView<'_>);
 }

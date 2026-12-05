@@ -12,10 +12,16 @@ impl RenamedOpaqueZSTIndexer {
         // Safety: `Box` returns are never null, and the caller owns them.
         unsafe { crate::DiplomatBox::from_raw(namespace_OpaqueZSTIndexer_new()) }
     }
+
+    pub fn index(&self, idx: usize) -> Option<crate::DiplomatBox<crate::RenamedOpaqueZSTIndexer>> {
+        // Safety: `Box` returns are null for `None`, and the caller owns them.
+        unsafe { core::ptr::NonNull::new(namespace_OpaqueZSTIndexer_index(self, idx)).map(|ptr| crate::DiplomatBox::from_raw(ptr.as_ptr())) }
+    }
 }
 
 extern "C" {
     fn namespace_OpaqueZSTIndexer_new() -> *mut crate::RenamedOpaqueZSTIndexer;
+    fn namespace_OpaqueZSTIndexer_index(this: *const RenamedOpaqueZSTIndexer, idx: usize) -> *mut crate::RenamedOpaqueZSTIndexer;
 }
 
 // Safety: `namespace_OpaqueZSTIndexer_destroy` frees a `Box<RenamedOpaqueZSTIndexer>` returned by the library.

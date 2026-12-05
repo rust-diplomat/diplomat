@@ -24,12 +24,24 @@ impl MyOpaque {
     pub fn opaques(&mut self, a: &crate::Other, b: &mut crate::Other) -> i32 {
         unsafe { MyOpaque_opaques(self, a, b) }
     }
+
+    /// `None` is passed as a null pointer
+    pub fn optional(a: Option<&crate::Other>) {
+        unsafe { MyOpaque_optional(a.map_or(core::ptr::null(), |a| a as *const _)) }
+    }
+
+    /// The opaque parameter has lifetimes
+    pub fn view<'a, 'anon_0>(v: &'anon_0 crate::MyView<'a>) {
+        unsafe { MyOpaque_view(v) }
+    }
 }
 
 extern "C" {
     fn MyOpaque_strs(a: crate::DiplomatSlice<u8>, b: crate::DiplomatSlice<u8>, c: crate::DiplomatSlice<u16>) -> *mut crate::MyOpaque;
     fn MyOpaque_slices(this: *const MyOpaque, a: crate::DiplomatSlice<f64>, b: crate::DiplomatSliceMut<u8>);
     fn MyOpaque_opaques(this: *mut MyOpaque, a: *const crate::Other, b: *mut crate::Other) -> i32;
+    fn MyOpaque_optional(a: *const crate::Other);
+    fn MyOpaque_view<'a>(v: *const crate::MyView<'a>);
 }
 
 // Safety: `MyOpaque_destroy` frees a `Box<MyOpaque>` returned by the library.

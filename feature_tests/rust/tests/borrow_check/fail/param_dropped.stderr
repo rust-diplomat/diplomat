@@ -1,0 +1,16 @@
+error[E0505]: cannot move out of `s` because it is borrowed
+ --> tests/borrow_check/fail/param_dropped.rs:8:10
+  |
+6 |     let s = String::from("hello");
+  |         - binding `s` declared here
+7 |     let foo = Foo::new(s.as_bytes());
+  |                        - borrow of `s` occurs here
+8 |     drop(s);
+  |          ^ move out of `s` occurs here
+9 |     let _ = foo.get_bar();
+  |             --- borrow later used here
+  |
+help: consider cloning the value if the performance cost is acceptable
+  |
+7 |     let foo = Foo::new(s.clone().as_bytes());
+  |                         ++++++++
