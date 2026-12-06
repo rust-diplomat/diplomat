@@ -92,7 +92,7 @@ pub mod ffi {
             Box::new(AttrOpaque1)
         }
 
-        #[diplomat::attr(any(not(supports=callbacks), kotlin), disable)]
+        #[diplomat::attr(any(not(supports=callbacks), kotlin, dotnet), disable)]
         pub fn test_namespaced_callback(_t: impl Fn() -> Result<(), FFIError>) {
             todo!()
         }

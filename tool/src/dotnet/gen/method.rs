@@ -33,7 +33,10 @@ use crate::dotnet::r#gen::fillable::{
 };
 
 use super::accessor::{AccessorInfo, AccessorKind, AccessorMarshal, AccessorValue};
-use super::{callback::DotnetCallback, DotnetPrimitives, ItemGenContext};
+use super::{
+    callback::{CallbackValue, DotnetCallback, DotnetCallbackParam},
+    DotnetPrimitives, ItemGenContext,
+};
 
 #[derive(Debug, Clone)]
 pub(crate) struct RawExprParseError {
@@ -146,7 +149,6 @@ impl<'ctx> StructMethodContext<'ctx> {
 pub(super) struct MethodInputContext<'ctx> {
     method: StructMethodContext<'ctx>,
     param: &'ctx hir::Param,
-    param_index: usize,
     raw_name: String,
     local_name: String,
 }
@@ -154,7 +156,6 @@ pub(super) struct MethodInputContext<'ctx> {
 impl<'ctx> MethodInputContext<'ctx> {
     fn new(
         method: StructMethodContext<'ctx>,
-        param_index: usize,
         param: &'ctx hir::Param,
         raw_name: String,
         local_name: String,
@@ -162,7 +163,6 @@ impl<'ctx> MethodInputContext<'ctx> {
         Self {
             method,
             param,
-            param_index,
             raw_name,
             local_name,
         }
@@ -174,10 +174,6 @@ impl<'ctx> MethodInputContext<'ctx> {
 
     fn param(&self) -> &'ctx hir::Param {
         self.param
-    }
-
-    pub(super) fn param_index(&self) -> usize {
-        self.param_index
     }
 
     /// The parameter's name in the P/Invoke declaration: always the Rust one,
@@ -2082,9 +2078,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             // HIR guarantees a setter takes exactly one parameter, so the first
             // one is the value being assigned.
             //
-            // A callback is the only parameter shape with no property type, and
-            // HIR rejects callbacks for this backend before one reaches us — so
-            // this arm has no test: it is the guard for when `callbacks` lands.
+            // A callback is the only parameter shape with no property type.
             AccessorKind::Setter => inputs.setter_value.clone().or_else(|| {
                 self.errors.push_error(
                     "[.NET backend] this setter's parameter cannot be a property type (a \
@@ -2376,11 +2370,9 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             None => None,
         };
         let mut param_lowerings: Vec<InputLowering> = Vec::with_capacity(method.params.len());
-        for ((index, p), (names, borrow_info)) in
-            method.params.iter().enumerate().zip(param_borrows)
-        {
+        for (p, (names, borrow_info)) in method.params.iter().zip(param_borrows) {
             param_lowerings.push(self.lower_input(
-                MethodInputContext::new(method_context, index, p, names.raw, names.local),
+                MethodInputContext::new(method_context, p, names.raw, names.local),
                 borrow_info,
                 &mut used_local_names,
             )?);
@@ -3063,64 +3055,149 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         Some(l)
     }
 
-    // -------------------------------------------------------------------
-    // Callback lowering — INCOMPLETE WIP
-    //
-    // The Callback wire and the C# delegate plumbing are sketched
-    // out (see callback.rs, callback.cs.jinja) but not finished. The
-    // backend's `attr_support.callbacks` is set to `false`, so the HIR
-    // validator rejects any bridge that uses `impl Fn`/`impl FnMut`
-    // callbacks before they reach this code path. The functions below
-    // exist for the day we flip that flag — until then they're dead code
-    // that compiles but does nothing useful.
-    //
-    // Tracked in: see `attr_support.callbacks` in `dotnet/mod.rs`.
-    // -------------------------------------------------------------------
+    fn lower_callback_value(
+        &self,
+        ty: &hir::Type<hir::InputOnly>,
+        arg_name: &str,
+    ) -> Option<CallbackValue> {
+        match ty {
+            hir::Type::Primitive(p) => Some(CallbackValue::Primitive(self.lower_primitive(p)?)),
+            hir::Type::Enum(path) => Some(CallbackValue::Enum(self.enum_name(path))),
+            hir::Type::Struct(path) => {
+                let name = self.struct_name(path);
+                if path.resolve(self.tcx).fields.is_empty() {
+                    self.errors.push_error(format!(
+                        "[.NET backend] callback `{arg_name}` cannot return zero-sized struct \
+                         `{name}` by value"
+                    ));
+                    return None;
+                }
+                Some(CallbackValue::Struct(name))
+            }
+            other => {
+                self.errors.push_error(format!(
+                    "[.NET backend] callback `{arg_name}` returns a type that is not supported \
+                     yet; a callback can return nothing, a primitive, an enum, or a \
+                     non-zero-sized struct. Found: {other:?}"
+                ));
+                None
+            }
+        }
+    }
+
     fn lower_callback_input(
         &self,
         input_context: MethodInputContext<'tcx>,
         callback: &hir::Callback,
     ) -> Option<InputLowering> {
-        let arg_name = input_context.local_name().to_string();
-        let return_type = self.lower_callback_return_type(&callback.output)?;
-        let mut callback_param_types = Vec::new();
-        let mut callback_param_decls = Vec::new();
-        let mut callback_param_names = Vec::new();
+        let arg_name = input_context.local_name();
+        let raw_name = input_context.raw_name();
 
-        for (index, param) in callback.params.iter().enumerate() {
-            let param_type = self.lower_callback_param_type(&param.ty)?;
-            let param_name = param
-                .name
-                .as_ref()
-                .map(|name| self.formatter.fmt_param_name(name.as_str()).into_owned())
-                .unwrap_or_else(|| format!("arg{index}"));
+        let ok = match &*callback.output {
+            hir::ReturnType::Infallible(hir::SuccessType::Unit) => None,
+            hir::ReturnType::Infallible(hir::SuccessType::OutType(ty)) => {
+                Some(self.lower_callback_value(ty, arg_name)?)
+            }
+            other => {
+                self.errors.push_error(format!(
+                    "[.NET backend] callback `{arg_name}` returns a type that is not supported \
+                     yet; a callback can return nothing, a primitive, an enum, or a \
+                     non-zero-sized struct. Found: {other:?}"
+                ));
+                return None;
+            }
+        };
 
-            callback_param_decls.push(format!("{param_type} {param_name}"));
-            callback_param_types.push(param_type);
-            callback_param_names.push(param_name);
+        // `Func` and `Action` stop at 16 parameters.
+        if callback.params.len() > 16 {
+            self.errors.push_error(format!(
+                "[.NET backend] callback `{arg_name}` takes {} parameters; at most 16 are \
+                 supported",
+                callback.params.len()
+            ));
+            return None;
         }
 
-        let mut delegate_args = vec!["IntPtr callbackHandle".to_string()];
-        delegate_args.extend(callback_param_decls.iter().cloned());
-        let idiomatic_type = callback_idiomatic_type(&callback_param_types, &return_type);
-        let callback = DotnetCallback::new(
-            self.namespace.to_string(),
-            &input_context,
-            return_type,
-            delegate_args.join(", "),
-            callback_param_decls.join(", "),
-            callback_param_names.join(", "),
-            idiomatic_type.clone(),
+        let mut delegate_args = Vec::new();
+        let mut params = Vec::new();
+        for (index, param) in callback.params.iter().enumerate() {
+            let name = format!("arg{index}");
+            let (delegate_arg, raw_decl, managed_expr) = match &param.ty {
+                hir::Type::Primitive(p) => {
+                    let primitive = self.lower_primitive(p)?;
+                    let raw_decl = if primitive.is_bool() {
+                        format!("[MarshalAs(UnmanagedType.U1)] bool {name}")
+                    } else {
+                        format!("{primitive} {name}")
+                    };
+                    (primitive.to_string(), raw_decl, name)
+                }
+                hir::Type::Enum(path) => {
+                    let ty = self.enum_name(path);
+                    let raw_decl = format!("{ty} {name}");
+                    (ty, raw_decl, name)
+                }
+                hir::Type::Struct(path) => {
+                    let is_zst = match path.resolve(self.tcx) {
+                        hir::ReturnableStructDef::Struct(def) => def.fields.is_empty(),
+                        hir::ReturnableStructDef::OutStruct(def) => def.fields.is_empty(),
+                        _ => false,
+                    };
+                    let ty = self.returnable_struct_name(path)?;
+                    if is_zst {
+                        self.errors.push_error(format!(
+                            "[.NET backend] callback `{arg_name}` cannot take zero-sized \
+                             struct `{ty}` by value"
+                        ));
+                        return None;
+                    }
+                    let raw_decl = format!("Raw.{ty} {name}");
+                    let managed_expr = format!("{ty}.FromFFI({name})");
+                    (ty, raw_decl, managed_expr)
+                }
+                other => {
+                    self.errors.push_error(format!(
+                        "[.NET backend] callback `{arg_name}` takes a parameter type that is \
+                         not supported yet. Found: {other:?}"
+                    ));
+                    return None;
+                }
+            };
+            delegate_args.push(delegate_arg);
+            params.push(DotnetCallbackParam {
+                raw_decl,
+                managed_expr,
+            });
+        }
+
+        let delegate_type = match ok.as_ref().map(CallbackValue::managed_type) {
+            None if delegate_args.is_empty() => "Action".to_string(),
+            None => format!("Action<{}>", delegate_args.join(", ")),
+            Some(ret) => {
+                delegate_args.push(ret);
+                format!("Func<{}>", delegate_args.join(", "))
+            }
+        };
+        let callback_name = format!(
+            "Callback_{}_{}",
+            input_context.method().method_abi_name(),
+            input_context.rust_ident()
         );
-        let callback_name = callback.name.clone();
-        self.callback_struct_registry
-            .borrow_mut()
-            .insert(callback_name.clone(), callback);
+        self.callback_struct_registry.borrow_mut().insert(
+            callback_name.clone(),
+            DotnetCallback {
+                namespace: self.namespace.to_string(),
+                name: callback_name.clone(),
+                delegate_type: delegate_type.clone(),
+                ok,
+                params,
+            },
+        );
 
         Some(InputLowering {
-            raw_param: format!("{callback_name} {arg_name}"),
-            idiomatic_param: format!("{idiomatic_type} {arg_name}"),
-            raw_call_arg: format!("{callback_name}.FromDelegate({arg_name})"),
+            raw_param: format!("DiplomatCallback {raw_name}"),
+            idiomatic_param: format!("{delegate_type} {arg_name}"),
+            raw_call_arg: format!("{callback_name}.Create({arg_name})"),
             validation_statement: Some(format!(
                 "if ({arg_name} == null) throw new ArgumentNullException(nameof({arg_name}));"
             )),
@@ -3128,49 +3205,5 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             // setter taking a callback is refused rather than given one.
             ..Default::default()
         })
-    }
-
-    fn lower_callback_return_type(
-        &self,
-        output: &hir::ReturnType<hir::InputOnly>,
-    ) -> Option<DotnetReturnType> {
-        Some(match output {
-            hir::ReturnType::Infallible(hir::SuccessType::Unit) => DotnetReturnType::Unit,
-            hir::ReturnType::Infallible(hir::SuccessType::OutType(hir::Type::Primitive(p))) => {
-                DotnetReturnType::Primitive(self.lower_primitive(p)?)
-            }
-            other => {
-                self.errors.push_error(format!(
-                    "[.NET backend] callback return type not yet supported (WIP): {other:?}"
-                ));
-                return None;
-            }
-        })
-    }
-
-    fn lower_callback_param_type(&self, ty: &hir::Type<hir::OutputOnly>) -> Option<String> {
-        Some(match ty {
-            hir::Type::Primitive(p) => self.lower_primitive(p)?.to_string(),
-            other => {
-                self.errors.push_error(format!(
-                    "[.NET backend] callback parameter type not yet supported (WIP): {other:?}"
-                ));
-                return None;
-            }
-        })
-    }
-}
-
-fn callback_idiomatic_type(param_types: &[String], return_type: &DotnetReturnType) -> String {
-    if return_type.is_void() {
-        if param_types.is_empty() {
-            "Action".to_string()
-        } else {
-            format!("Action<{}>", param_types.join(", "))
-        }
-    } else {
-        let mut types = param_types.to_vec();
-        types.push(return_type.to_string());
-        format!("Func<{}>", types.join(", "))
     }
 }
