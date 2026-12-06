@@ -60,12 +60,31 @@ public partial class MutableCallbackHolder
     /// <returns>
     /// A <c>MutableCallbackHolder</c> allocated on Rust side.
     /// </returns>
-    public static MutableCallbackHolder New(Func<int, int> func)
+    public static MutableCallbackHolder NewFallible(Func<int, int> func)
     {
         unsafe
         {
             if (func == null) throw new ArgumentNullException(nameof(func));
-            Raw.MutableCallbackHolder* result = Raw.MutableCallbackHolder.New(Callback_MutableCallbackHolder_new_func.Create(func));
+            DiplomatCallback funcCallback = default;
+            try
+            {
+                funcCallback = Callback_MutableCallbackHolder_new_fallible_func.Create(func);
+            }
+            catch
+            {
+                funcCallback.Free();
+                throw;
+            }
+            Raw.MutableCallbackHolder* result;
+            try
+            {
+                result = Raw.MutableCallbackHolder.NewFallible(funcCallback);
+            }
+            catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+            {
+                funcCallback.Free();
+                throw;
+            }
             return new MutableCallbackHolder(result);
         }
     }

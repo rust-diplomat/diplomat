@@ -65,7 +65,26 @@ public partial class SpanCallbackHolder
         unsafe
         {
             if (func == null) throw new ArgumentNullException(nameof(func));
-            Raw.SpanCallbackHolder* result = Raw.SpanCallbackHolder.New(Callback_SpanCallbackHolder_new_func.Create(func));
+            DiplomatCallback funcCallback = default;
+            try
+            {
+                funcCallback = Callback_SpanCallbackHolder_new_func.Create(func);
+            }
+            catch
+            {
+                funcCallback.Free();
+                throw;
+            }
+            Raw.SpanCallbackHolder* result;
+            try
+            {
+                result = Raw.SpanCallbackHolder.New(funcCallback);
+            }
+            catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+            {
+                funcCallback.Free();
+                throw;
+            }
             return new SpanCallbackHolder(result);
         }
     }
@@ -75,6 +94,7 @@ public partial class SpanCallbackHolder
     /// </remarks>
     public delegate nuint NewFuncCallback(DiplomatUtf8Span arg0, ReadOnlySpan<byte> arg1);
 
+    /// <exception cref="FFIErrorException"></exception>
     public nuint Call(CallbackSliceBuf buf)
     {
         unsafe
@@ -86,7 +106,12 @@ public partial class SpanCallbackHolder
             {
                 selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
                 bufLease = buf._diplomatHandle.Lease(BorrowKind.Shared);
-                return Raw.SpanCallbackHolder.Call(selfLease!.Ptr, bufLease!.Ptr);
+                var result = Raw.SpanCallbackHolder.Call(selfLease!.Ptr, bufLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw new FFIErrorException(result.Err);
+                }
+                return result.Ok;
             }
             finally
             {

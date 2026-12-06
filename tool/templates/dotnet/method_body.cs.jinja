@@ -35,13 +35,16 @@
 {%- for statement in method.inputs.validation_statements %}
 {{ extra_indent }}            {{ statement }}
 {%- endfor %}
+{%- for statement in method.inputs.callback_box_statements %}
+{{ extra_indent }}            {{ statement }}
+{%- endfor %}
 {%- for statement in method.inputs.to_bytes_statements %}
 {{ extra_indent }}            {{ statement }}
 {%- endfor %}
 {%- for statement in method.inputs.borrow_declarations %}
 {{ extra_indent }}            {{ statement }}
 {%- endfor %}
-{%- if !method.inputs.borrow_statements.is_empty() %}
+{%- if method.has_finally_cleanup() %}
 {{ extra_indent }}            try
 {{ extra_indent }}            {
 {%- for statement in method.inputs.borrow_statements %}
@@ -74,12 +77,65 @@
 {{ bi }}DiplomatWrite writeable = new DiplomatWrite();
 {{ bi }}try
 {{ bi }}{
-    {%- if method.error_info.is_some() %}
-{{ bi }}    var result = Raw.{{ name }}.{{ method.name }}({{ method.raw_call_args_with_writer() }});
+    {%- if method.inputs.has_callbacks() %}
+        {%- for cb in method.inputs.callback_bindings %}
+{{ bi }}    DiplomatCallback {{ cb.local_name }} = default;
+        {%- endfor %}
+{{ bi }}    try
+{{ bi }}    {
+        {%- for cb in method.inputs.callback_bindings %}
+{{ bi }}        {{ cb.local_name }} = {{ cb.create_expr }};
+        {%- endfor %}
+{{ bi }}    }
+{{ bi }}    catch
+{{ bi }}    {
+        {%- for cb in method.inputs.callback_bindings %}
+{{ bi }}        {{ cb.local_name }}.Free();
+        {%- endfor %}
+{{ bi }}        throw;
+{{ bi }}    }
+        {%- if method.error_info.is_some() %}
+{{ bi }}    {{ method.raw_result_type_decl() }} {{ method.inputs.result_local }};
+{{ bi }}    try
+{{ bi }}    {
+{{ bi }}        {{ method.inputs.result_local }} = Raw.{{ name }}.{{ method.name }}({{ method.raw_call_args_with_writer() }});
+{{ bi }}    }
+{{ bi }}    catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+{{ bi }}    {
+            {%- for cb in method.inputs.callback_bindings %}
+{{ bi }}        {{ cb.local_name }}.Free();
+            {%- endfor %}
+{{ bi }}        throw;
+{{ bi }}    }
+            {%- for keep_alive in method.keep_alive_statements() %}
+{{ bi }}    {{ keep_alive }}
+            {%- endfor %}
+{{ bi }}    if (!{{ method.inputs.result_local }}.IsOk)
+{{ bi }}    {
+{{ bi }}        {{ method.error_throw_statement() }}
+{{ bi }}    }
+        {%- else %}
+{{ bi }}    try
+{{ bi }}    {
+{{ bi }}        Raw.{{ name }}.{{ method.name }}({{ method.raw_call_args_with_writer() }});
+{{ bi }}    }
+{{ bi }}    catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+{{ bi }}    {
+            {%- for cb in method.inputs.callback_bindings %}
+{{ bi }}        {{ cb.local_name }}.Free();
+            {%- endfor %}
+{{ bi }}        throw;
+{{ bi }}    }
+            {%- for keep_alive in method.keep_alive_statements() %}
+{{ bi }}    {{ keep_alive }}
+            {%- endfor %}
+        {%- endif %}
+    {%- else if method.error_info.is_some() %}
+{{ bi }}    var {{ method.inputs.result_local }} = Raw.{{ name }}.{{ method.name }}({{ method.raw_call_args_with_writer() }});
     {%- for keep_alive in method.keep_alive_statements() %}
 {{ bi }}    {{ keep_alive }}
     {%- endfor %}
-{{ bi }}    if (!result.IsOk)
+{{ bi }}    if (!{{ method.inputs.result_local }}.IsOk)
 {{ bi }}    {
 {{ bi }}        {{ method.error_throw_statement() }}
 {{ bi }}    }
@@ -95,16 +151,88 @@
 {{ bi }}{
 {{ bi }}    writeable.Dispose();
 {{ bi }}}
-{%- else if method.error_info.is_some() %}
-{{ bi }}var result = {{ method.raw_call_expr(name) }};
+{%- else %}
+{%- if method.inputs.has_callbacks() %}
+{%- for cb in method.inputs.callback_bindings %}
+{{ bi }}DiplomatCallback {{ cb.local_name }} = default;
+{%- endfor %}
+{{ bi }}try
+{{ bi }}{
+{%- for cb in method.inputs.callback_bindings %}
+{{ bi }}    {{ cb.local_name }} = {{ cb.create_expr }};
+{%- endfor %}
+{{ bi }}}
+{{ bi }}catch
+{{ bi }}{
+{%- for cb in method.inputs.callback_bindings %}
+{{ bi }}    {{ cb.local_name }}.Free();
+{%- endfor %}
+{{ bi }}    throw;
+{{ bi }}}
+{%- if method.error_info.is_some() %}
+{{ bi }}{{ method.raw_result_type_decl() }} {{ method.inputs.result_local }};
+{{ bi }}try
+{{ bi }}{
+{{ bi }}    {{ method.inputs.result_local }} = {{ method.raw_call_expr(name) }};
+{{ bi }}}
+{{ bi }}catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+{{ bi }}{
+{%- for cb in method.inputs.callback_bindings %}
+{{ bi }}    {{ cb.local_name }}.Free();
+{%- endfor %}
+{{ bi }}    throw;
+{{ bi }}}
 {%- for keep_alive in method.keep_alive_statements() %}
 {{ bi }}{{ keep_alive }}
 {%- endfor %}
-{{ bi }}if (!result.IsOk)
+{{ bi }}if (!{{ method.inputs.result_local }}.IsOk)
 {{ bi }}{
 {{ bi }}    {{ method.error_throw_statement() }}
 {{ bi }}}
-{{ bi }}{{ method.success_return_statement("result.Ok") }}
+{{ bi }}{{ method.result_ok_return_statement() }}
+{%- else if method.return_type.is_void() %}
+{{ bi }}try
+{{ bi }}{
+{{ bi }}    {{ method.raw_call_statement(name) }}
+{{ bi }}}
+{{ bi }}catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+{{ bi }}{
+{%- for cb in method.inputs.callback_bindings %}
+{{ bi }}    {{ cb.local_name }}.Free();
+{%- endfor %}
+{{ bi }}    throw;
+{{ bi }}}
+{%- for keep_alive in method.keep_alive_statements() %}
+{{ bi }}{{ keep_alive }}
+{%- endfor %}
+{%- else %}
+{{ bi }}{{ method.raw_result_type_decl() }} {{ method.inputs.result_local }};
+{{ bi }}try
+{{ bi }}{
+{{ bi }}    {{ method.inputs.result_local }} = {{ method.raw_call_expr(name) }};
+{{ bi }}}
+{{ bi }}catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+{{ bi }}{
+{%- for cb in method.inputs.callback_bindings %}
+{{ bi }}    {{ cb.local_name }}.Free();
+{%- endfor %}
+{{ bi }}    throw;
+{{ bi }}}
+{%- for keep_alive in method.keep_alive_statements() %}
+{{ bi }}{{ keep_alive }}
+{%- endfor %}
+{{ bi }}{{ method.result_return_statement() }}
+{%- endif %}
+{%- else if method.error_info.is_some() %}
+{{ bi }}var {{ method.inputs.result_local }} = {{ method.raw_call_expr(name) }};
+{%- for keep_alive in method.keep_alive_statements() %}
+{{ bi }}{{ keep_alive }}
+{%- endfor %}
+{{ bi }}if (!{{ method.inputs.result_local }}.IsOk)
+{{ bi }}{
+{{ bi }}    {{ method.error_throw_statement() }}
+{{ bi }}}
+{{ bi }}{{ method.result_ok_return_statement() }}
 {%- else if method.return_type.is_void() %}
 {{ bi }}{{ method.raw_call_statement(name) }}
 {%- for keep_alive in method.keep_alive_statements() %}
@@ -117,7 +245,8 @@
 {%- for keep_alive in method.keep_alive_statements() %}
 {{ bi }}{{ keep_alive }}
 {%- endfor %}
-{{ bi }}{{ method.success_return_statement("result") }}
+{{ bi }}{{ method.result_return_statement() }}
+{%- endif %}
 {%- endif %}
 {%- if !method.inputs.fix_statements.is_empty() %}
 {{ method.fix_indent(extra_indent) }}}
@@ -135,12 +264,15 @@
 {{ method.borrow_body_indent(extra_indent) }}    throw;
 {{ method.borrow_body_indent(extra_indent)}}}
 {%- endif %}
-{%- if !method.inputs.borrow_statements.is_empty() %}
+{%- if method.has_finally_cleanup() %}
 {{ extra_indent }}            }
 {{ extra_indent }}            finally
 {{ extra_indent }}            {
 {%- for statement in method.inputs.borrow_release_statements %}
 {{ extra_indent }}                {{ statement }}
+{%- endfor %}
+{%- for box_local in method.inputs.callback_box_locals %}
+{{ extra_indent }}                {{ box_local }}.StopCapturing();
 {%- endfor %}
 {{ extra_indent }}            }
 {%- endif %}

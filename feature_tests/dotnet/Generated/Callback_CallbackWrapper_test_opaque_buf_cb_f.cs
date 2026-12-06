@@ -12,7 +12,7 @@ namespace Somelib.Diplomat;
 internal static unsafe class Callback_CallbackWrapper_test_opaque_buf_cb_f
 {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void Run(IntPtr data, DiplomatSliceU8 arg0);
+    private delegate Raw.DiplomatResultVoidFFIError Run(IntPtr data, DiplomatSliceU8 arg0);
 
     // Rust calls through this pointer for as long as it holds a callback, so
     // the delegate behind it has to stay alive for the whole process.
@@ -24,19 +24,59 @@ internal static unsafe class Callback_CallbackWrapper_test_opaque_buf_cb_f
         return DiplomatCallback.Create(callback, s_runPointer);
     }
 
+    internal static DiplomatCallback Create(DiplomatCallbackBox box)
+    {
+        return DiplomatCallback.Create(box, s_runPointer);
+    }
+
 #if __IOS__
     [MonoPInvokeCallback(typeof(Run))]
 #endif
-    private static void Invoke(IntPtr data, DiplomatSliceU8 arg0)
+    private static Raw.DiplomatResultVoidFFIError Invoke(IntPtr data, DiplomatSliceU8 arg0)
     {
+        DiplomatCallbackBox box;
         try
         {
-            ((global::Somelib.CallbackWrapper.TestOpaqueBufCbFCallback)GCHandle.FromIntPtr(data).Target!)(arg0.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg0.Ptr, checked((int)arg0.Len)));
+            box = (DiplomatCallbackBox)(GCHandle.FromIntPtr(data).Target
+                ?? throw new InvalidOperationException("Rust callback handle target is null."));
         }
         catch (Exception exception)
         {
-            DiplomatCallback.FailFast(exception);
+            Environment.FailFast("Failed to resolve a Rust callback handle.", exception);
             throw;
+        }
+        try
+        {
+            box.ClearUnhandledException();
+            ((global::Somelib.CallbackWrapper.TestOpaqueBufCbFCallback)box.Callback)(arg0.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg0.Ptr, checked((int)arg0.Len)));
+            return Raw.DiplomatResultVoidFFIError.FromOk();
+        }
+        catch (FFIErrorException exception)
+        {
+            if (!(exception.Inner is FFIError.Ffi or FFIError.User))
+            {
+                try
+                {
+                    box.RecordUnhandledException(new ArgumentOutOfRangeException(
+                        nameof(exception.Inner),
+                        exception.Inner,
+                        "Invalid FFIError enum value."));
+                }
+                catch
+                {
+                }
+                return Raw.DiplomatResultVoidFFIError.FromErr(FFIError.Ffi);
+            }
+            if (exception.Inner == FFIError.Ffi && exception.InnerException != null)
+            {
+                box.RecordUnhandledException(exception.InnerException);
+            }
+            return Raw.DiplomatResultVoidFFIError.FromErr(exception.Inner);
+        }
+        catch (Exception exception)
+        {
+            box.RecordUnhandledException(exception);
+            return Raw.DiplomatResultVoidFFIError.FromErr(FFIError.Ffi);
         }
     }
 }

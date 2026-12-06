@@ -22,65 +22,205 @@ public partial struct CallbackWrapper
     };
 
 
-    public static int TestMultiArgCallback(Func<int, int> f, int x)
+    public static int TestMultiArgCallbackFallible(Func<int, int> f, int x)
     {
         unsafe
         {
             if (f == null) throw new ArgumentNullException(nameof(f));
-            return Raw.CallbackWrapper.TestMultiArgCallback(Callback_CallbackWrapper_test_multi_arg_callback_f.Create(f), x);
+            DiplomatCallback fCallback = default;
+            try
+            {
+                fCallback = Callback_CallbackWrapper_test_multi_arg_callback_fallible_f.Create(f);
+            }
+            catch
+            {
+                fCallback.Free();
+                throw;
+            }
+            int result;
+            try
+            {
+                result = Raw.CallbackWrapper.TestMultiArgCallbackFallible(fCallback, x);
+            }
+            catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+            {
+                fCallback.Free();
+                throw;
+            }
+            return result;
         }
     }
 
 
-    public static int TestNoArgs(Action h)
+    public static int TestNoArgsFallible(Action h)
     {
         unsafe
         {
             if (h == null) throw new ArgumentNullException(nameof(h));
-            return Raw.CallbackWrapper.TestNoArgs(Callback_CallbackWrapper_test_no_args_h.Create(h));
+            DiplomatCallback hCallback = default;
+            try
+            {
+                hCallback = Callback_CallbackWrapper_test_no_args_fallible_h.Create(h);
+            }
+            catch
+            {
+                hCallback.Free();
+                throw;
+            }
+            int result;
+            try
+            {
+                result = Raw.CallbackWrapper.TestNoArgsFallible(hCallback);
+            }
+            catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+            {
+                hCallback.Free();
+                throw;
+            }
+            return result;
         }
     }
 
 
-    public static int TestCbWithStruct(Func<CallbackTestingStruct, int> f)
+    public static int TestCbWithStructFallible(Func<CallbackTestingStruct, int> f)
     {
         unsafe
         {
             if (f == null) throw new ArgumentNullException(nameof(f));
-            return Raw.CallbackWrapper.TestCbWithStruct(Callback_CallbackWrapper_test_cb_with_struct_f.Create(f));
+            DiplomatCallback fCallback = default;
+            try
+            {
+                fCallback = Callback_CallbackWrapper_test_cb_with_struct_fallible_f.Create(f);
+            }
+            catch
+            {
+                fCallback.Free();
+                throw;
+            }
+            int result;
+            try
+            {
+                result = Raw.CallbackWrapper.TestCbWithStructFallible(fCallback);
+            }
+            catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+            {
+                fCallback.Free();
+                throw;
+            }
+            return result;
         }
     }
 
 
-    public static int TestMultipleCbArgs(Func<int> f, Func<int, int> g)
+    public static int TestMultipleCbArgsFallible(Func<int> f, Func<int, int> g)
     {
         unsafe
         {
             if (f == null) throw new ArgumentNullException(nameof(f));
             if (g == null) throw new ArgumentNullException(nameof(g));
-            return Raw.CallbackWrapper.TestMultipleCbArgs(Callback_CallbackWrapper_test_multiple_cb_args_f.Create(f), Callback_CallbackWrapper_test_multiple_cb_args_g.Create(g));
+            DiplomatCallback fCallback = default;
+            DiplomatCallback gCallback = default;
+            try
+            {
+                fCallback = Callback_CallbackWrapper_test_multiple_cb_args_fallible_f.Create(f);
+                gCallback = Callback_CallbackWrapper_test_multiple_cb_args_fallible_g.Create(g);
+            }
+            catch
+            {
+                fCallback.Free();
+                gCallback.Free();
+                throw;
+            }
+            int result;
+            try
+            {
+                result = Raw.CallbackWrapper.TestMultipleCbArgsFallible(fCallback, gCallback);
+            }
+            catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+            {
+                fCallback.Free();
+                gCallback.Free();
+                throw;
+            }
+            return result;
         }
     }
 
 
-    public static CallbackTestingStruct TestEnumAndStructReturnCb(bool flag, Func<bool, FFIError, FFIError> cbEnum, Func<CallbackTestingStruct, CallbackTestingStruct> cbStruct)
+    public static int TestStrCbArgFallible(TestStrCbArgFallibleFCallback f)
     {
         unsafe
         {
-            if (cbEnum == null) throw new ArgumentNullException(nameof(cbEnum));
-            if (cbStruct == null) throw new ArgumentNullException(nameof(cbStruct));
-            Raw.CallbackTestingStruct result = Raw.CallbackWrapper.TestEnumAndStructReturnCb(flag, Callback_CallbackWrapper_test_enum_and_struct_return_cb_cb_enum.Create(cbEnum), Callback_CallbackWrapper_test_enum_and_struct_return_cb_cb_struct.Create(cbStruct));
-            return CallbackTestingStruct.FromFFI(result);
+            if (f == null) throw new ArgumentNullException(nameof(f));
+            DiplomatCallback fCallback = default;
+            try
+            {
+                fCallback = Callback_CallbackWrapper_test_str_cb_arg_fallible_f.Create(f);
+            }
+            catch
+            {
+                fCallback.Free();
+                throw;
+            }
+            int result;
+            try
+            {
+                result = Raw.CallbackWrapper.TestStrCbArgFallible(fCallback);
+            }
+            catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+            {
+                fCallback.Free();
+                throw;
+            }
+            return result;
         }
     }
 
+    /// <remarks>
+    /// Each span is a view of memory Rust owns. It is valid only until the callback returns.
+    /// </remarks>
+    public delegate int TestStrCbArgFallibleFCallback(DiplomatUtf8Span arg0);
+
+    /// <exception cref="FFIErrorException"></exception>
 
     public static bool TestSlicesCb(bool empty, TestSlicesCbCbCallback cb)
     {
         unsafe
         {
             if (cb == null) throw new ArgumentNullException(nameof(cb));
-            return Raw.CallbackWrapper.TestSlicesCb(empty, Callback_CallbackWrapper_test_slices_cb_cb.Create(cb));
+            DiplomatCallbackBox cbBox = new DiplomatCallbackBox(cb, captureException: true);
+            try
+            {
+                DiplomatCallback cbCallback = default;
+                try
+                {
+                    cbCallback = Callback_CallbackWrapper_test_slices_cb_cb.Create(cbBox);
+                }
+                catch
+                {
+                    cbCallback.Free();
+                    throw;
+                }
+                Raw.DiplomatResultBoolFFIError result;
+                try
+                {
+                    result = Raw.CallbackWrapper.TestSlicesCb(empty, cbCallback);
+                }
+                catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+                {
+                    cbCallback.Free();
+                    throw;
+                }
+                if (!result.IsOk)
+                {
+                    throw new FFIErrorException(result.Err, result.Err == FFIError.Ffi ? cbBox.TakeUnhandledException() : null);
+                }
+                return result.Ok;
+            }
+            finally
+            {
+                cbBox.StopCapturing();
+            }
         }
     }
 
@@ -89,21 +229,244 @@ public partial struct CallbackWrapper
     /// </remarks>
     public delegate bool TestSlicesCbCbCallback(ReadOnlySpan<byte> arg0, ReadOnlySpan<ushort> arg1, ReadOnlySpan<uint> arg2, DiplomatUtf8Span arg3, ReadOnlySpan<byte> arg4, ReadOnlySpan<char> arg5);
 
+    /// <exception cref="FFIErrorException"></exception>
 
-    public static int TestStrCbArg(TestStrCbArgFCallback f)
+    public static CallbackTestingStruct TestEnumAndStructReturnCb(bool flag, Func<bool, FFIError, FFIError> cbEnum, Func<CallbackTestingStruct, CallbackTestingStruct> cbStruct)
+    {
+        unsafe
+        {
+            if (cbEnum == null) throw new ArgumentNullException(nameof(cbEnum));
+            if (cbStruct == null) throw new ArgumentNullException(nameof(cbStruct));
+            DiplomatCallbackBox cb_enumBox = new DiplomatCallbackBox(cbEnum, captureException: true);
+            DiplomatCallbackBox cb_structBox = new DiplomatCallbackBox(cbStruct, captureException: true);
+            try
+            {
+                DiplomatCallback cb_enumCallback = default;
+                DiplomatCallback cb_structCallback = default;
+                try
+                {
+                    cb_enumCallback = Callback_CallbackWrapper_test_enum_and_struct_return_cb_cb_enum.Create(cb_enumBox);
+                    cb_structCallback = Callback_CallbackWrapper_test_enum_and_struct_return_cb_cb_struct.Create(cb_structBox);
+                }
+                catch
+                {
+                    cb_enumCallback.Free();
+                    cb_structCallback.Free();
+                    throw;
+                }
+                Raw.DiplomatResultCallbackTestingStructFFIError result;
+                try
+                {
+                    result = Raw.CallbackWrapper.TestEnumAndStructReturnCb(flag, cb_enumCallback, cb_structCallback);
+                }
+                catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+                {
+                    cb_enumCallback.Free();
+                    cb_structCallback.Free();
+                    throw;
+                }
+                if (!result.IsOk)
+                {
+                    throw new FFIErrorException(result.Err, result.Err == FFIError.Ffi ? cb_enumBox.TakeUnhandledException() ?? cb_structBox.TakeUnhandledException() : null);
+                }
+                return CallbackTestingStruct.FromFFI(result.Ok);
+            }
+            finally
+            {
+                cb_enumBox.StopCapturing();
+                cb_structBox.StopCapturing();
+            }
+        }
+    }
+
+    /// <exception cref="FFIErrorException"></exception>
+
+    public static CallbackEnumStruct TestEnumStructReturnCb(Func<CallbackEnumStruct> cb)
+    {
+        unsafe
+        {
+            if (cb == null) throw new ArgumentNullException(nameof(cb));
+            DiplomatCallbackBox cbBox = new DiplomatCallbackBox(cb, captureException: true);
+            try
+            {
+                DiplomatCallback cbCallback = default;
+                try
+                {
+                    cbCallback = Callback_CallbackWrapper_test_enum_struct_return_cb_cb.Create(cbBox);
+                }
+                catch
+                {
+                    cbCallback.Free();
+                    throw;
+                }
+                Raw.DiplomatResultCallbackEnumStructFFIError result;
+                try
+                {
+                    result = Raw.CallbackWrapper.TestEnumStructReturnCb(cbCallback);
+                }
+                catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+                {
+                    cbCallback.Free();
+                    throw;
+                }
+                if (!result.IsOk)
+                {
+                    throw new FFIErrorException(result.Err, result.Err == FFIError.Ffi ? cbBox.TakeUnhandledException() : null);
+                }
+                return CallbackEnumStruct.FromFFI(result.Ok);
+            }
+            finally
+            {
+                cbBox.StopCapturing();
+            }
+        }
+    }
+
+    /// <exception cref="FFIErrorException"></exception>
+
+    public static void TestTwoActionCallbacks(Action f, Action g)
     {
         unsafe
         {
             if (f == null) throw new ArgumentNullException(nameof(f));
-            return Raw.CallbackWrapper.TestStrCbArg(Callback_CallbackWrapper_test_str_cb_arg_f.Create(f));
+            if (g == null) throw new ArgumentNullException(nameof(g));
+            DiplomatCallbackBox fBox = new DiplomatCallbackBox(f, captureException: true);
+            DiplomatCallbackBox gBox = new DiplomatCallbackBox(g, captureException: true);
+            try
+            {
+                DiplomatCallback fCallback = default;
+                DiplomatCallback gCallback = default;
+                try
+                {
+                    fCallback = Callback_CallbackWrapper_test_two_action_callbacks_f.Create(fBox);
+                    gCallback = Callback_CallbackWrapper_test_two_action_callbacks_g.Create(gBox);
+                }
+                catch
+                {
+                    fCallback.Free();
+                    gCallback.Free();
+                    throw;
+                }
+                Raw.DiplomatResultVoidFFIError result;
+                try
+                {
+                    result = Raw.CallbackWrapper.TestTwoActionCallbacks(fCallback, gCallback);
+                }
+                catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+                {
+                    fCallback.Free();
+                    gCallback.Free();
+                    throw;
+                }
+                if (!result.IsOk)
+                {
+                    throw new FFIErrorException(result.Err, result.Err == FFIError.Ffi ? fBox.TakeUnhandledException() ?? gBox.TakeUnhandledException() : null);
+                }
+                return;
+            }
+            finally
+            {
+                fBox.StopCapturing();
+                gBox.StopCapturing();
+            }
         }
     }
 
-    /// <remarks>
-    /// Each span is a view of memory Rust owns. It is valid only until the callback returns.
-    /// </remarks>
-    public delegate int TestStrCbArgFCallback(DiplomatUtf8Span arg0);
+    /// <exception cref="FFIErrorException"></exception>
 
+    public static string TestWriteWithCb(Func<int, int> cb)
+    {
+        unsafe
+        {
+            if (cb == null) throw new ArgumentNullException(nameof(cb));
+            DiplomatCallbackBox cbBox = new DiplomatCallbackBox(cb, captureException: true);
+            try
+            {
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    DiplomatCallback cbCallback = default;
+                    try
+                    {
+                        cbCallback = Callback_CallbackWrapper_test_write_with_cb_cb.Create(cbBox);
+                    }
+                    catch
+                    {
+                        cbCallback.Free();
+                        throw;
+                    }
+                    Raw.DiplomatResultVoidFFIError result;
+                    try
+                    {
+                        result = Raw.CallbackWrapper.TestWriteWithCb(cbCallback, &writeable);
+                    }
+                    catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+                    {
+                        cbCallback.Free();
+                        throw;
+                    }
+                    if (!result.IsOk)
+                    {
+                        throw new FFIErrorException(result.Err, result.Err == FFIError.Ffi ? cbBox.TakeUnhandledException() : null);
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+            finally
+            {
+                cbBox.StopCapturing();
+            }
+        }
+    }
+
+    /// <exception cref="FFIErrorException"></exception>
+
+    public static void TestClearStaleExceptionOnRetry(Action<int> cb)
+    {
+        unsafe
+        {
+            if (cb == null) throw new ArgumentNullException(nameof(cb));
+            DiplomatCallbackBox cbBox = new DiplomatCallbackBox(cb, captureException: true);
+            try
+            {
+                DiplomatCallback cbCallback = default;
+                try
+                {
+                    cbCallback = Callback_CallbackWrapper_test_clear_stale_exception_on_retry_cb.Create(cbBox);
+                }
+                catch
+                {
+                    cbCallback.Free();
+                    throw;
+                }
+                Raw.DiplomatResultVoidFFIError result;
+                try
+                {
+                    result = Raw.CallbackWrapper.TestClearStaleExceptionOnRetry(cbCallback);
+                }
+                catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+                {
+                    cbCallback.Free();
+                    throw;
+                }
+                if (!result.IsOk)
+                {
+                    throw new FFIErrorException(result.Err, result.Err == FFIError.Ffi ? cbBox.TakeUnhandledException() : null);
+                }
+                return;
+            }
+            finally
+            {
+                cbBox.StopCapturing();
+            }
+        }
+    }
+
+    /// <exception cref="FFIErrorException"></exception>
 
     public static void TestOpaqueBufCb(CallbackSliceBuf buf, TestOpaqueBufCbFCallback f)
     {
@@ -111,15 +474,41 @@ public partial struct CallbackWrapper
         {
             if (buf == null) throw new ArgumentNullException(nameof(buf));
             if (f == null) throw new ArgumentNullException(nameof(f));
+            DiplomatCallbackBox fBox = new DiplomatCallbackBox(f, captureException: true);
             BorrowLease<Raw.CallbackSliceBuf>? bufLease = null;
             try
             {
                 bufLease = buf._diplomatHandle.Lease(BorrowKind.Shared);
-                Raw.CallbackWrapper.TestOpaqueBufCb(bufLease!.Ptr, Callback_CallbackWrapper_test_opaque_buf_cb_f.Create(f));
+                DiplomatCallback fCallback = default;
+                try
+                {
+                    fCallback = Callback_CallbackWrapper_test_opaque_buf_cb_f.Create(fBox);
+                }
+                catch
+                {
+                    fCallback.Free();
+                    throw;
+                }
+                Raw.DiplomatResultVoidFFIError result;
+                try
+                {
+                    result = Raw.CallbackWrapper.TestOpaqueBufCb(bufLease!.Ptr, fCallback);
+                }
+                catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+                {
+                    fCallback.Free();
+                    throw;
+                }
+                if (!result.IsOk)
+                {
+                    throw new FFIErrorException(result.Err, result.Err == FFIError.Ffi ? fBox.TakeUnhandledException() : null);
+                }
+                return;
             }
             finally
             {
                 bufLease?.Release();
+                fBox.StopCapturing();
             }
         }
     }
@@ -128,4 +517,77 @@ public partial struct CallbackWrapper
     /// Each span is a view of memory Rust owns. It is valid only until the callback returns.
     /// </remarks>
     public delegate void TestOpaqueBufCbFCallback(ReadOnlySpan<byte> arg0);
+
+    /// <exception cref="FFIErrorException"></exception>
+
+    public static void TestFfiError(Action t)
+    {
+        unsafe
+        {
+            if (t == null) throw new ArgumentNullException(nameof(t));
+            DiplomatCallbackBox tBox = new DiplomatCallbackBox(t, captureException: true);
+            try
+            {
+                DiplomatCallback tCallback = default;
+                try
+                {
+                    tCallback = Callback_CallbackWrapper_test_ffi_error_t.Create(tBox);
+                }
+                catch
+                {
+                    tCallback.Free();
+                    throw;
+                }
+                Raw.DiplomatResultVoidFFIError result;
+                try
+                {
+                    result = Raw.CallbackWrapper.TestFfiError(tCallback);
+                }
+                catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+                {
+                    tCallback.Free();
+                    throw;
+                }
+                if (!result.IsOk)
+                {
+                    throw new FFIErrorException(result.Err, result.Err == FFIError.Ffi ? tBox.TakeUnhandledException() : null);
+                }
+                return;
+            }
+            finally
+            {
+                tBox.StopCapturing();
+            }
+        }
+    }
+
+
+    public static FFIError TestFfiErrorAsOk(Action t)
+    {
+        unsafe
+        {
+            if (t == null) throw new ArgumentNullException(nameof(t));
+            DiplomatCallback tCallback = default;
+            try
+            {
+                tCallback = Callback_CallbackWrapper_test_ffi_error_as_ok_t.Create(t);
+            }
+            catch
+            {
+                tCallback.Free();
+                throw;
+            }
+            FFIError result;
+            try
+            {
+                result = Raw.CallbackWrapper.TestFfiErrorAsOk(tCallback);
+            }
+            catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+            {
+                tCallback.Free();
+                throw;
+            }
+            return result;
+        }
+    }
 }

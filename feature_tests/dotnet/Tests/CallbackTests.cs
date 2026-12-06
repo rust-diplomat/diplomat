@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Somelib;
 using Xunit;
 
@@ -21,14 +22,14 @@ public class CallbackTests
     public void Callback_ReceivesArgumentAndReturnsValue()
     {
         // Rust calls `f(10 + x)`.
-        Assert.Equal(30, CallbackWrapper.TestMultiArgCallback(v => v * 2, 5));
+        Assert.Equal(30, CallbackWrapper.TestMultiArgCallbackFallible(v => v * 2, 5));
     }
 
     [Fact]
     public void Callback_WithoutArgumentsOrReturnValue_IsCalledOnce()
     {
         int calls = 0;
-        Assert.Equal(-5, CallbackWrapper.TestNoArgs(() => calls++));
+        Assert.Equal(-5, CallbackWrapper.TestNoArgsFallible(() => calls++));
         Assert.Equal(1, calls);
     }
 
@@ -36,30 +37,83 @@ public class CallbackTests
     public void Callback_ReceivesStructByValue()
     {
         // Rust passes `CallbackTestingStruct { x: 1, y: 5 }`.
-        Assert.Equal(15, CallbackWrapper.TestCbWithStruct(s => s.X * 10 + s.Y));
+        Assert.Equal(15, CallbackWrapper.TestCbWithStructFallible(s => s.X * 10 + s.Y));
     }
 
     [Fact]
     public void TwoCallbacks_EachRunsItsOwnDelegate()
     {
         // Rust returns `f() + g(5)`.
-        Assert.Equal(107, CallbackWrapper.TestMultipleCbArgs(() => 100, v => v + 2));
+        Assert.Equal(107, CallbackWrapper.TestMultipleCbArgsFallible(() => 100, v => v + 2));
     }
 
-    [Theory]
-    [InlineData(true, 10)]
-    [InlineData(false, -10)]
-    public void Callback_ReturnsEnumAndStruct(bool flag, int expectedX)
+    [Fact]
+    public void NullCallback_Throws()
     {
-        // Rust sets `y` to 20 when the first callback returns `User`, 30 otherwise,
-        // and returns whatever the second callback returns.
-        CallbackTestingStruct result = CallbackWrapper.TestEnumAndStructReturnCb(
-            flag,
-            (seenFlag, offered) => seenFlag ? offered : FFIError.Ffi,
-            s => new CallbackTestingStruct { X = s.X, Y = s.Y + 1 });
+        Assert.Throws<ArgumentNullException>(() => CallbackWrapper.TestNoArgsFallible(null!));
+    }
 
-        Assert.Equal(expectedX, result.X);
-        Assert.Equal(flag ? 21 : 31, result.Y);
+    [Fact]
+    public void StoredCallback_RunsOnLaterCalls()
+    {
+        CallbackHolder holder = CallbackHolder.NewFallible(v => v + 1);
+        TestGc.DrainFinalizers();
+        Assert.Equal(4, holder.Call(3));
+        Assert.Equal(8, holder.Call(7));
+        GC.KeepAlive(holder);
+    }
+
+    [Fact]
+    public void StoredMutableCallback_KeepsItsState()
+    {
+        int total = 0;
+        MutableCallbackHolder holder = MutableCallbackHolder.NewFallible(v => total += v);
+        Assert.Equal(2, holder.Call(2));
+        Assert.Equal(5, holder.Call(3));
+        GC.KeepAlive(holder);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CallOnce()
+    {
+        Captured captured = new Captured();
+        CallbackWrapper.TestNoArgsFallible(() => captured.Calls++);
+        Assert.Equal(1, captured.Calls);
+        return new WeakReference(captured);
+    }
+
+    [Fact]
+    public void Callback_IsReleasedWhenTheCallReturns()
+    {
+        WeakReference captured = CallOnce();
+        TestGc.ForceUntil(() => !captured.IsAlive);
+        Assert.False(captured.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (CallbackHolder, WeakReference) Store()
+    {
+        Captured captured = new Captured();
+        CallbackHolder holder = CallbackHolder.NewFallible(v => v + captured.Calls++);
+        return (holder, new WeakReference(captured));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference StoreThenDropHolder()
+    {
+        (CallbackHolder holder, WeakReference captured) = Store();
+        TestGc.DrainFinalizers();
+        Assert.True(captured.IsAlive);
+        Assert.Equal(1, holder.Call(1));
+        return captured;
+    }
+
+    [Fact]
+    public void StoredCallback_LivesAsLongAsItsHolder()
+    {
+        WeakReference captured = StoreThenDropHolder();
+        TestGc.ForceUntil(() => !captured.IsAlive);
+        Assert.False(captured.IsAlive);
     }
 
     [Fact]
@@ -67,7 +121,7 @@ public class CallbackTests
     {
         string? seen = null;
         byte[]? rawBytes = null;
-        int len = CallbackWrapper.TestStrCbArg(utf8 =>
+        int len = CallbackWrapper.TestStrCbArgFallible(utf8 =>
         {
             seen = utf8.ToString();
             rawBytes = utf8.Bytes.ToArray();
@@ -132,6 +186,14 @@ public class CallbackTests
         });
         Assert.True(checkedInsideCallback);
 
+        // Letting a BorrowLedger conflict escape the callback must return FFIError.Ffi
+        // with InvalidOperationException attached instead of crashing, and still release
+        // the outer Shared lease once the call unwinds.
+        FFIErrorException borrowEx = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestOpaqueBufCb(buf, _ => buf.Clear()));
+        Assert.Equal(FFIError.Ffi, borrowEx.Inner);
+        Assert.IsType<InvalidOperationException>(borrowEx.InnerException);
+
         // Once `TestOpaqueBufCb` returns, the Shared lease is released and mutation works.
         buf.Clear();
         Assert.Equal((nuint)0, buf.Len());
@@ -166,14 +228,13 @@ public class CallbackTests
             return u8s.IsEmpty && u16s.IsEmpty && u32s.IsEmpty && utf8.IsEmpty && rawUtf8.IsEmpty && utf16.IsEmpty;
         });
         Assert.True(empty);
-    }
 
-    [Fact]
-    public void NullCallback_Throws()
-    {
-        Assert.Throws<ArgumentNullException>(() => CallbackWrapper.TestNoArgs(null!));
-        Assert.Throws<ArgumentNullException>(() => CallbackWrapper.TestStrCbArg(null!));
-        Assert.Throws<ArgumentNullException>(() => SpanCallbackHolder.New(null!));
+        Assert.False(CallbackWrapper.TestSlicesCb(true, (_, _, _, _, _, _) => false));
+
+        FFIErrorException boolEx = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestSlicesCb(true, (_, _, _, _, _, _) => throw new ArgumentException("bool-cb")));
+        Assert.Equal(FFIError.Ffi, boolEx.Inner);
+        Assert.Equal("bool-cb", Assert.IsType<ArgumentException>(boolEx.InnerException).Message);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -208,68 +269,197 @@ public class CallbackTests
         WeakReference captured = UseStoredSpanCallbackThenDrop();
         TestGc.ForceUntil(() => !captured.IsAlive);
         Assert.False(captured.IsAlive);
+        Assert.Throws<ArgumentNullException>(() => CallbackWrapper.TestStrCbArgFallible(null!));
+        Assert.Throws<ArgumentNullException>(() => SpanCallbackHolder.New(null!));
     }
 
     [Fact]
-    public void StoredCallback_RunsOnLaterCalls()
+    public void Callback_ExpectedError_PropagatesToRustAndBack()
     {
-        CallbackHolder holder = CallbackHolder.New(v => v + 1);
-        TestGc.DrainFinalizers();
-        Assert.Equal(4, holder.Call(3));
-        Assert.Equal(8, holder.Call(7));
-        GC.KeepAlive(holder);
+        CallbackWrapper.TestFfiError(() => { });
+
+        FFIErrorException ex = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestFfiError(() => throw new FFIErrorException(FFIError.User)));
+        Assert.Equal(FFIError.User, ex.Inner);
+        Assert.Null(ex.InnerException);
+
+        Assert.Equal(
+            FFIError.User,
+            CallbackWrapper.TestFfiErrorAsOk(() => throw new FFIErrorException(FFIError.User)));
     }
 
     [Fact]
-    public void StoredMutableCallback_KeepsItsState()
+    public void Callback_UnexpectedException_BecomesFfiErrorWithoutCrashing()
     {
-        int total = 0;
-        MutableCallbackHolder holder = MutableCallbackHolder.New(v => total += v);
-        Assert.Equal(2, holder.Call(2));
-        Assert.Equal(5, holder.Call(3));
-        GC.KeepAlive(holder);
+        FFIErrorException ex = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestFfiError(() => throw new ArgumentException("boom")));
+        Assert.Equal(FFIError.Ffi, ex.Inner);
+        ArgumentException inner = Assert.IsType<ArgumentException>(ex.InnerException);
+        Assert.Equal("boom", inner.Message);
+
+        // An unexpected exception from a call that does not propagate Result<_, FFIError>
+        // must not leak into any later call.
+        Assert.Equal(
+            FFIError.Ffi,
+            CallbackWrapper.TestFfiErrorAsOk(() => throw new InvalidOperationException("stale")));
+
+        FFIErrorException clean = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestFfiError(() => throw new FFIErrorException(FFIError.Ffi)));
+        Assert.Equal(FFIError.Ffi, clean.Inner);
+        Assert.Null(clean.InnerException);
+
+        // Nested fallible callbacks preserve the root-cause InnerException across layers.
+        FFIErrorException nested = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestFfiError(() =>
+                CallbackWrapper.TestFfiError(() => throw new ArgumentException("deep"))));
+        Assert.Equal(FFIError.Ffi, nested.Inner);
+        ArgumentException nestedInner = Assert.IsType<ArgumentException>(nested.InnerException);
+        Assert.Equal("deep", nestedInner.Message);
+
+        // A stored 'static callback throwing an unexpected exception returns FFIError.Ffi cleanly
+        // without crashing the process (and without retaining/attaching InnerException).
+        SpanCallbackHolder holder = SpanCallbackHolder.New((_, _) => throw new InvalidOperationException("stored"));
+        CallbackSliceBuf buf = CallbackSliceBuf.New(new byte[] { 1, 2 });
+        FFIErrorException storedEx = Assert.Throws<FFIErrorException>(() => holder.Call(buf));
+        Assert.Equal(FFIError.Ffi, storedEx.Inner);
+        Assert.Null(storedEx.InnerException);
+
+        // A second invocation in the same native call must clear any unhandled exception
+        // recorded by an earlier failed invocation on the same callback box.
+        FFIErrorException retryEx = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestClearStaleExceptionOnRetry(attempt =>
+            {
+                if (attempt == 1)
+                {
+                    throw new ArgumentException("stale-first");
+                }
+            }));
+        Assert.Equal(FFIError.Ffi, retryEx.Inner);
+        Assert.Null(retryEx.InnerException);
+    }
+
+    [Fact]
+    public void Callback_WithDiplomatWrite_ReturnsStringAndPropagatesErrors()
+    {
+        Assert.Equal("val=42", CallbackWrapper.TestWriteWithCb(v => v + 22));
+
+        FFIErrorException userErr = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestWriteWithCb(_ => throw new FFIErrorException(FFIError.User)));
+        Assert.Equal(FFIError.User, userErr.Inner);
+        Assert.Null(userErr.InnerException);
+
+        FFIErrorException unexpected = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestWriteWithCb(_ => throw new ArgumentException("write-boom")));
+        Assert.Equal(FFIError.Ffi, unexpected.Inner);
+        Assert.Equal("write-boom", Assert.IsType<ArgumentException>(unexpected.InnerException).Message);
+    }
+
+    private static async void AsyncVoidHelper()
+    {
+        await Task.Yield();
+    }
+
+    [Fact]
+    public void AsyncVoidCallback_IsRejectedBeforeEnteringRust()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            CallbackWrapper.TestNoArgsFallible(async () => await Task.Yield()));
+
+        Assert.Throws<ArgumentException>(() =>
+            CallbackWrapper.TestNoArgsFallible(AsyncVoidHelper));
+
+        Action combined = () => { };
+        combined += AsyncVoidHelper;
+        Assert.Throws<ArgumentException>(() =>
+            CallbackWrapper.TestNoArgsFallible(combined));
+    }
+
+    [Fact]
+    public void Callback_ReturnsEnumAndStruct_AcrossFfi()
+    {
+        CallbackTestingStruct resTrue = CallbackWrapper.TestEnumAndStructReturnCb(
+            true,
+            (flag, e) =>
+            {
+                Assert.True(flag);
+                Assert.Equal(FFIError.User, e);
+                return FFIError.User;
+            },
+            s => new CallbackTestingStruct { X = s.X + 1, Y = s.Y + 2 });
+        Assert.Equal(11, resTrue.X);
+        Assert.Equal(22, resTrue.Y);
+
+        CallbackTestingStruct resFalse = CallbackWrapper.TestEnumAndStructReturnCb(
+            false,
+            (flag, _) =>
+            {
+                Assert.False(flag);
+                return FFIError.Ffi;
+            },
+            s => new CallbackTestingStruct { X = s.X * 2, Y = s.Y * 2 });
+        Assert.Equal(-20, resFalse.X);
+        Assert.Equal(60, resFalse.Y);
+
+        CallbackEnumStruct validEnumStruct = CallbackWrapper.TestEnumStructReturnCb(
+            () => new CallbackEnumStruct { Flag = true, Err = FFIError.User });
+        Assert.True(validEnumStruct.Flag);
+        Assert.Equal(FFIError.User, validEnumStruct.Err);
+    }
+
+    [Fact]
+    public void Callback_InvalidEnumDiscriminants_BecomeArgumentOutOfRangeException()
+    {
+        FFIErrorException badErr = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestFfiError(() => throw new FFIErrorException((FFIError)999)));
+        Assert.Equal(FFIError.Ffi, badErr.Inner);
+        Assert.IsType<ArgumentOutOfRangeException>(badErr.InnerException);
+
+        FFIErrorException badOkEnum = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestEnumAndStructReturnCb(
+                true,
+                (_, _) => (FFIError)999,
+                s => s));
+        Assert.Equal(FFIError.Ffi, badOkEnum.Inner);
+        Assert.IsType<ArgumentOutOfRangeException>(badOkEnum.InnerException);
+
+        FFIErrorException badStructEnum = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestEnumStructReturnCb(
+                () => new CallbackEnumStruct { Flag = true, Err = (FFIError)999 }));
+        Assert.Equal(FFIError.Ffi, badStructEnum.Inner);
+        Assert.IsType<ArgumentOutOfRangeException>(badStructEnum.InnerException);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CallOnce()
+    private static WeakReference CreateFirstThenFailSecondCallback()
     {
         Captured captured = new Captured();
-        CallbackWrapper.TestNoArgs(() => captured.Calls++);
-        Assert.Equal(1, captured.Calls);
+        Assert.Throws<ArgumentException>(() =>
+            CallbackWrapper.TestTwoActionCallbacks(
+                () => captured.Calls++,
+                async () => await Task.Yield()));
+        Assert.Equal(0, captured.Calls);
         return new WeakReference(captured);
     }
 
     [Fact]
-    public void Callback_IsReleasedWhenTheCallReturns()
+    public void MultipleCallbacks_RollbackFreesFirstHandle_AndCoalescesExceptions()
     {
-        WeakReference captured = CallOnce();
+        WeakReference captured = CreateFirstThenFailSecondCallback();
         TestGc.ForceUntil(() => !captured.IsAlive);
         Assert.False(captured.IsAlive);
-    }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (CallbackHolder, WeakReference) Store()
-    {
-        Captured captured = new Captured();
-        CallbackHolder holder = CallbackHolder.New(v => v + captured.Calls++);
-        return (holder, new WeakReference(captured));
-    }
+        FFIErrorException fromFirst = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestTwoActionCallbacks(
+                () => throw new ArgumentException("first"),
+                () => { }));
+        Assert.Equal(FFIError.Ffi, fromFirst.Inner);
+        Assert.Equal("first", Assert.IsType<ArgumentException>(fromFirst.InnerException).Message);
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference StoreThenDropHolder()
-    {
-        (CallbackHolder holder, WeakReference captured) = Store();
-        TestGc.DrainFinalizers();
-        Assert.True(captured.IsAlive);
-        Assert.Equal(1, holder.Call(1));
-        return captured;
-    }
-
-    [Fact]
-    public void StoredCallback_LivesAsLongAsItsHolder()
-    {
-        WeakReference captured = StoreThenDropHolder();
-        TestGc.ForceUntil(() => !captured.IsAlive);
-        Assert.False(captured.IsAlive);
+        FFIErrorException fromSecond = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestTwoActionCallbacks(
+                () => { },
+                () => throw new InvalidOperationException("second")));
+        Assert.Equal(FFIError.Ffi, fromSecond.Inner);
+        Assert.Equal("second", Assert.IsType<InvalidOperationException>(fromSecond.InnerException).Message);
     }
 }

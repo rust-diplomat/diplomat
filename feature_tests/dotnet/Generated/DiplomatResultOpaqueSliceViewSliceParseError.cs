@@ -21,4 +21,16 @@ internal partial struct DiplomatResultOpaqueSliceViewSliceParseError
     public DiplomatBool IsOk;
     public unsafe OpaqueSliceView* Ok => IsOk ? _inner.ok : throw new InvalidOperationException("Result does not contain Ok value");
     public unsafe SliceParseError* Err => !IsOk ? _inner.err : throw new InvalidOperationException("Result does not contain Err value");
+
+    internal static unsafe DiplomatResultOpaqueSliceViewSliceParseError FromOk(OpaqueSliceView* ok) => new DiplomatResultOpaqueSliceViewSliceParseError
+    {
+        _inner = new InnerUnion { ok = ok },
+        IsOk = true,
+    };
+
+    internal static unsafe DiplomatResultOpaqueSliceViewSliceParseError FromErr(SliceParseError* err) => new DiplomatResultOpaqueSliceViewSliceParseError
+    {
+        _inner = new InnerUnion { err = err },
+        IsOk = false,
+    };
 }
