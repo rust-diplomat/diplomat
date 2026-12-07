@@ -53,6 +53,7 @@ modules:
           dtor_abi_name:
             - Opaque_destroy
             - ~
+          invariant: false
     declared_traits: {}
     declared_functions: {}
     sub_modules: []

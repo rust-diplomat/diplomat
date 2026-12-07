@@ -1,0 +1,11 @@
+error[E0505]: cannot move out of `foo` because it is borrowed
+  --> tests/borrow_check/fail/owner_dropped.rs:9:10
+   |
+ 7 |     let foo = Foo::new(s.as_bytes());
+   |         --- binding `foo` declared here
+ 8 |     let bar = foo.get_bar();
+   |               --- borrow of `foo` occurs here
+ 9 |     drop(foo);
+   |          ^^^ move out of `foo` occurs here
+10 |     let _ = bar.foo();
+   |             --- borrow later used here

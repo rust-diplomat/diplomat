@@ -25,4 +25,17 @@ mod ffi {
     #[no_mangle]
     #[allow(deprecated)]
     extern "C" fn RefList_destroy<'a>(this: Box<RefList<'a>>) {}
+    #[allow(dead_code, deprecated)]
+    const _: () = {
+        const _: () = {
+            fn check<'__diplomat_short, 'a>(
+                x: &'__diplomat_short RefList<'a>,
+            ) -> &'__diplomat_short RefList<'__diplomat_short>
+            where
+                'a: '__diplomat_short,
+            {
+                x
+            }
+        };
+    };
 }

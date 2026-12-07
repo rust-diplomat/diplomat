@@ -1,0 +1,11 @@
+error[E0505]: cannot move out of `vec` because it is borrowed
+ --> tests/borrow_check/fail/thin_outlives_vec.rs:8:10
+  |
+6 |     let vec = OpaqueThinVec::create(&[1], &[1.5], b"c");
+  |         --- binding `vec` declared here
+7 |     let first = vec.first().unwrap();
+  |                 --- borrow of `vec` occurs here
+8 |     drop(vec);
+  |          ^^^ move out of `vec` occurs here
+9 |     let _ = first.a();
+  |             ----- borrow later used here
