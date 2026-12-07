@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-528e1644.js";
+            window.path_to_searchindex_js = "searchindex-51d4d3d1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-548185b0.js"></script>
@@ -664,7 +664,7 @@ mod ffi {
 <p>On backends that do not support <code>Result</code>, they will instead throw an error (i.e., Python/Nanobind and JS).</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="callbacks"><a class="header" href="#callbacks">Callbacks</a></h1>
-<p>(Supported by <code>c</code>, <code>cpp</code>, <code>kotlin</code>, and <code>nanobind</code>, queried with <code>#[diplomat::cfg(supports=callbacks)]</code>)</p>
+<p>(Supported by <code>c</code>, <code>cpp</code>, <code>dotnet</code>, <code>kotlin</code>, and <code>nanobind</code>, queried with <code>#[diplomat::cfg(supports=callbacks)]</code>)</p>
 <p>Diplomat has limited, experimental support for exposing and working with callbacks. See <a href="https://github.com/rust-diplomat/diplomat/issues/146">tracking issue</a></p>
 <p>Functions taking callbacks as parameters take the form</p>
 <pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
@@ -3045,6 +3045,34 @@ read-only access instead. Producing an independent <code>T[]</code> is a separat
 <code>GetSpan()</code>’s result wouldn’t keep the owner alive). Other owned string/slice returns
 (<code>Box&lt;str&gt;</code>, <code>Box&lt;[T]&gt;</code> for <code>T</code> other than <code>u8</code>) and <code>&amp;[&amp;str]</code> (<code>&amp;[DiplomatUnvalidatedUtf8Slice]</code>)
 parameters aren’t supported yet.</p>
+<h2 id="callbacks-3"><a class="header" href="#callbacks-3">Callbacks</a></h2>
+<p>An <code>impl Fn</code> or <code>impl FnMut</code> parameter becomes a delegate: <code>Action&lt;...&gt;</code> when the callback
+returns nothing, <code>Func&lt;..., TResult&gt;</code> otherwise.</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>pub fn new(func: impl Fn(i32) -&gt; i32 + 'static) -&gt; Box&lt;CallbackHolder&gt; { ... }
+pub fn call(&amp;self, a: i32) -&gt; i32 { ... }
+<span class="boring">}</span></code></pre>
+<pre><code class="language-csharp">CallbackHolder holder = CallbackHolder.New(v =&gt; v + 1);
+int four = holder.Call(3);
+</code></pre>
+<p>A callback can take primitives, enums and structs, and can return nothing or any of those.
+Strings, slices, opaques, <code>Option</code> and <code>Result</code> are not supported in callbacks yet; such a
+method is rejected during generation, so disable it with <code>#[diplomat::attr(dotnet, disable)]</code>.</p>
+<p>The delegate stays alive for as long as Rust holds the callback, and is released when Rust
+drops it: at the end of the call for a plain <code>impl Fn</code>, or when the Rust value that stored a
+<code>'static</code> callback is destroyed. Two things follow from that:</p>
+<ul>
+<li>A stored delegate that captures the wrapper of the value storing it keeps that wrapper
+alive forever, because the delegate is only released by the wrapper’s own cleanup. Don’t
+capture the holder in its own callback.</li>
+<li>A callback must not throw. An exception cannot pass through the Rust code that called the
+delegate, so the generated code ends the process with <code>Environment.FailFast</code>.</li>
+</ul>
+<p>Rust runs a callback on the thread that is making the native call, while that call is still
+in progress. The borrow rules above still apply inside it: a callback that calls back into a
+value that is in the middle of a <code>&amp;mut self</code> call gets the same <code>InvalidOperationException</code>
+as any other overlapping mutation, which then ends the process.</p>
 <h2 id="examples"><a class="header" href="#examples">Examples</a></h2>
 <p>The best way to learn to use the .NET backend is to first understand Diplomat generally
 by reading this <a href="SUMMARY.html">book</a>. Then look at the <code>example</code> and <code>feature_tests</code>
@@ -3125,7 +3153,7 @@ directories in the Diplomat project.</p>
 <p><input disabled="" type="checkbox" checked=""> <a href="#option-types">Options</a></p>
 </li>
 <li>
-<p><input disabled="" type="checkbox"> <a href="#callbacks">Callbacks</a></p>
+<p><input disabled="" type="checkbox" checked=""> <a href="#callbacks">Callbacks</a></p>
 </li>
 <li>
 <p><input disabled="" type="checkbox"> <a href="#traits">Traits</a></p>
@@ -3477,7 +3505,7 @@ for how to use them</p>
 <li>Feature tests: <a href="https://github.com/rust-diplomat/diplomat/tree/main/feature_tests/src/">rust source</a>, <a href="https://github.com/rust-diplomat/diplomat/tree/main/feature_tests/kotlin/somelib/src/test/kotlin/dev/diplomattest/somelib">kotlin usage</a></li>
 <li>Example: <a href="https://github.com/rust-diplomat/diplomat/tree/main/example/src/">rust source</a>, <a href="https://github.com/rust-diplomat/diplomat/tree/main/example/kotlin/somelib/src/test/kotlin/dev/diplomattest/somelib">kotlin usage</a></li>
 </ul>
-<h3 id="callbacks-3"><a class="header" href="#callbacks-3">Callbacks</a></h3>
+<h3 id="callbacks-4"><a class="header" href="#callbacks-4">Callbacks</a></h3>
 <p>The kotlin backend supports passing kotlin functions and closures as callbacks to native code. To do this you need to add the
 enable the <code>jvm-callback-support</code> feature when you add  the diplomat runtime to your project. For examples on how to use them
 look in the <code>feature_tests</code> directory of the diplomat project. This is a bit conceptually different to the rest of diplomat
@@ -3687,7 +3715,7 @@ except Exception as e:
 <p>If you have <code>ndarray</code> support through <code>NumPy</code>, and the inner slice type is supported by <code>dlpack</code>, Diplomat will return an <code>ndarray</code> type. These are passed by reference, and are not copied over the C++-&gt;Python boundary.</p>
 <h3 id="diplomatwrite-2"><a class="header" href="#diplomatwrite-2">DiplomatWrite</a></h3>
 <p>The Nanobind backend uses the <a href="#diplomatwrite-1">default C++ implementation for DiplomatWrite</a>, and so returns a <code>str</code> type.</p>
-<h3 id="callbacks-4"><a class="header" href="#callbacks-4">Callbacks</a></h3>
+<h3 id="callbacks-5"><a class="header" href="#callbacks-5">Callbacks</a></h3>
 <p>Implemented as any ordinary Python function (lambda or <code>def</code> will work). Callback returns are fallible, so any callback return must be bound with <a href="#ffi-errors">ffi_error</a>.</p>
 <h3 id="traits-3"><a class="header" href="#traits-3">Traits</a></h3>
 <p>Trait methods are fallible here, so any returned trait must be bound with <a href="#ffi-errors">ffi_error</a>.</p>
