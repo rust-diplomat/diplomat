@@ -224,6 +224,40 @@ An owned `Box<[u8]>` return surfaces as `RustVec` — it owns the native allocat
 (`Box<str>`, `Box<[T]>` for `T` other than `u8`) and `&[&str]` (`&[DiplomatUnvalidatedUtf8Slice]`)
 parameters aren't supported yet.
 
+## Callbacks
+
+An `impl Fn` or `impl FnMut` parameter becomes a delegate: `Action<...>` when the callback
+returns nothing, `Func<..., TResult>` otherwise.
+
+```rust
+pub fn new(func: impl Fn(i32) -> i32 + 'static) -> Box<CallbackHolder> { ... }
+pub fn call(&self, a: i32) -> i32 { ... }
+```
+
+```csharp
+CallbackHolder holder = CallbackHolder.New(v => v + 1);
+int four = holder.Call(3);
+```
+
+A callback can take primitives, enums and structs, and can return nothing or any of those.
+Strings, slices, opaques, `Option` and `Result` are not supported in callbacks yet; such a
+method is rejected during generation, so disable it with `#[diplomat::attr(dotnet, disable)]`.
+
+The delegate stays alive for as long as Rust holds the callback, and is released when Rust
+drops it: at the end of the call for a plain `impl Fn`, or when the Rust value that stored a
+`'static` callback is destroyed. Two things follow from that:
+
+* A stored delegate that captures the wrapper of the value storing it keeps that wrapper
+  alive forever, because the delegate is only released by the wrapper's own cleanup. Don't
+  capture the holder in its own callback.
+* A callback must not throw. An exception cannot pass through the Rust code that called the
+  delegate, so the generated code ends the process with `Environment.FailFast`.
+
+Rust runs a callback on the thread that is making the native call, while that call is still
+in progress. The borrow rules above still apply inside it: a callback that calls back into a
+value that is in the middle of a `&mut self` call gets the same `InvalidOperationException`
+as any other overlapping mutation, which then ends the process.
+
 ## Examples
 The best way to learn to use the .NET backend is to first understand Diplomat generally
 by reading this [book](../SUMMARY.md). Then look at the `example` and `feature_tests`
