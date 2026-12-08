@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-51d4d3d1.js";
+            window.path_to_searchindex_js = "searchindex-2bc36be6.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-548185b0.js"></script>
@@ -3056,9 +3056,29 @@ pub fn call(&amp;self, a: i32) -&gt; i32 { ... }
 <pre><code class="language-csharp">CallbackHolder holder = CallbackHolder.New(v =&gt; v + 1);
 int four = holder.Call(3);
 </code></pre>
-<p>A callback can take primitives, enums and structs, and can return nothing or any of those.
-Strings, slices, opaques, <code>Option</code> and <code>Result</code> are not supported in callbacks yet; such a
-method is rejected during generation, so disable it with <code>#[diplomat::attr(dotnet, disable)]</code>.</p>
+<p>A callback can take primitives, enums, structs, strings (<code>&amp;str</code>, <code>&amp;DiplomatUnvalidatedUtf8</code>,
+<code>&amp;DiplomatUnvalidatedUtf16</code>) and immutable primitive slices (<code>&amp;[u8]</code>, <code>&amp;[u16]</code>, <code>&amp;[u32]</code>).
+A callback can return nothing, a primitive, an enum or a struct. Opaques, <code>Option</code> and
+<code>Result</code> are not supported in callbacks yet; such a method is rejected during generation, so
+disable it with <code>#[diplomat::attr(dotnet, disable)]</code>.</p>
+<p>A string or slice parameter arrives as a zero-copy <code>ref struct</code> view over memory Rust owns:
+<code>DiplomatUtf8Span</code> for validated UTF-8 <code>&amp;str</code> (exposing raw <code>.Bytes</code> and explicit <code>.ToString()</code>
+decoding), <code>ReadOnlySpan&lt;byte&gt;</code> for <code>&amp;[u8]</code> and <code>&amp;DiplomatUnvalidatedUtf8</code>, <code>ReadOnlySpan&lt;char&gt;</code>
+for <code>&amp;DiplomatUnvalidatedUtf16</code>, and <code>ReadOnlySpan&lt;ushort&gt;</code> / <code>ReadOnlySpan&lt;uint&gt;</code> for <code>&amp;[u16]</code>
+/ <code>&amp;[u32]</code>. The view is valid only until the callback returns; to keep the data, copy it yourself
+with <code>ToArray()</code> or <code>ToString()</code>. <code>Action</code> and <code>Func</code> cannot take a <code>ref struct</code>, so such a
+callback gets its own delegate type, nested in the type that declares the method and named after
+the method and the parameter:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>impl Reader {
+    pub fn read(&amp;self, on_chunk: impl Fn(&amp;[u8])) { ... }
+}
+<span class="boring">}</span></code></pre>
+<pre><code class="language-csharp">public delegate void ReadOnChunkCallback(ReadOnlySpan&lt;byte&gt; arg0);  // inside Reader
+
+reader.Read(chunk =&gt; total += chunk.Length);
+</code></pre>
 <p>The delegate stays alive for as long as Rust holds the callback, and is released when Rust
 drops it: at the end of the call for a plain <code>impl Fn</code>, or when the Rust value that stored a
 <code>'static</code> callback is destroyed. Two things follow from that:</p>
@@ -3073,6 +3093,22 @@ delegate, so the generated code ends the process with <code>Environment.FailFast
 in progress. The borrow rules above still apply inside it: a callback that calls back into a
 value that is in the middle of a <code>&amp;mut self</code> call gets the same <code>InvalidOperationException</code>
 as any other overlapping mutation, which then ends the process.</p>
+<p>Because C# arrays have no borrow lock, methods that take a borrowed mutable managed array
+(<code>&amp;[u8]</code>, <code>&amp;mut [u8]</code>, <code>&amp;DiplomatUnvalidatedUtf8</code>, <code>&amp;[u32]</code>, <code>&amp;mut [u32]</code>, or a
+borrowed-by-return <code>ReadOnlyMemory</code>) and can re-enter a C# callback — either directly through
+a callback parameter or through an opaque reachable from one — are rejected during generation
+rather than silently copying. Pass an opaque buffer (guarded by <code>RustHandle</code> borrow leases)
+instead, or use <code>&amp;str</code> / <code>&amp;DiplomatUnvalidatedUtf16</code> for text.</p>
+<p>Two static-analysis boundaries apply to that check:</p>
+<ul>
+<li>Because HIR does not distinguish <code>'static</code> from non-<code>'static</code> callbacks or observe Rust
+function bodies, any opaque whose methods take a callback is treated conservatively as
+potentially retaining one.</li>
+<li>Conversely, do not smuggle a callback through interior mutability (<code>RefCell</code>/<code>Mutex</code>) via a
+shared <code>&amp;T</code> parameter or through a Rust <code>static</code>/<code>thread_local!</code> global and invoke it while
+borrowing a mutable managed array (<code>&amp;[u8]</code>/<code>&amp;mut [u8]</code>/<code>&amp;[u32]</code>/<code>&amp;mut [u32]</code>): HIR cannot
+observe those hidden channels. Use an opaque buffer whenever a method may trigger a callback.</li>
+</ul>
 <h2 id="examples"><a class="header" href="#examples">Examples</a></h2>
 <p>The best way to learn to use the .NET backend is to first understand Diplomat generally
 by reading this <a href="SUMMARY.html">book</a>. Then look at the <code>example</code> and <code>feature_tests</code>
