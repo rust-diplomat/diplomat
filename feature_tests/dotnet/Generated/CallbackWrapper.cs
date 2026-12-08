@@ -73,4 +73,59 @@ public partial struct CallbackWrapper
             return CallbackTestingStruct.FromFFI(result);
         }
     }
+
+
+    public static bool TestSlicesCb(bool empty, TestSlicesCbCbCallback cb)
+    {
+        unsafe
+        {
+            if (cb == null) throw new ArgumentNullException(nameof(cb));
+            return Raw.CallbackWrapper.TestSlicesCb(empty, Callback_CallbackWrapper_test_slices_cb_cb.Create(cb));
+        }
+    }
+
+    /// <remarks>
+    /// Each span is a view of memory Rust owns. It is valid only until the callback returns.
+    /// </remarks>
+    public delegate bool TestSlicesCbCbCallback(ReadOnlySpan<byte> arg0, ReadOnlySpan<ushort> arg1, ReadOnlySpan<uint> arg2, DiplomatUtf8Span arg3, ReadOnlySpan<byte> arg4, ReadOnlySpan<char> arg5);
+
+
+    public static int TestStrCbArg(TestStrCbArgFCallback f)
+    {
+        unsafe
+        {
+            if (f == null) throw new ArgumentNullException(nameof(f));
+            return Raw.CallbackWrapper.TestStrCbArg(Callback_CallbackWrapper_test_str_cb_arg_f.Create(f));
+        }
+    }
+
+    /// <remarks>
+    /// Each span is a view of memory Rust owns. It is valid only until the callback returns.
+    /// </remarks>
+    public delegate int TestStrCbArgFCallback(DiplomatUtf8Span arg0);
+
+
+    public static void TestOpaqueBufCb(CallbackSliceBuf buf, TestOpaqueBufCbFCallback f)
+    {
+        unsafe
+        {
+            if (buf == null) throw new ArgumentNullException(nameof(buf));
+            if (f == null) throw new ArgumentNullException(nameof(f));
+            BorrowLease<Raw.CallbackSliceBuf>? bufLease = null;
+            try
+            {
+                bufLease = buf._diplomatHandle.Lease(BorrowKind.Shared);
+                Raw.CallbackWrapper.TestOpaqueBufCb(bufLease!.Ptr, Callback_CallbackWrapper_test_opaque_buf_cb_f.Create(f));
+            }
+            finally
+            {
+                bufLease?.Release();
+            }
+        }
+    }
+
+    /// <remarks>
+    /// Each span is a view of memory Rust owns. It is valid only until the callback returns.
+    /// </remarks>
+    public delegate void TestOpaqueBufCbFCallback(ReadOnlySpan<byte> arg0);
 }

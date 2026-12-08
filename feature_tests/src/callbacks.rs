@@ -1,3 +1,5 @@
+type SpanCallback = Box<dyn Fn(&str, &[u8]) -> usize>;
+
 #[diplomat::bridge]
 pub mod ffi {
     #[derive(Debug)]
@@ -85,8 +87,34 @@ pub mod ffi {
             };
             cb_struct(input)
         }
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_slices_cb(
+            empty: bool,
+            cb: impl Fn(
+                &[u8],
+                &[u16],
+                &[u32],
+                &str,
+                &diplomat_runtime::DiplomatUnvalidatedUtf8,
+                &diplomat_runtime::DiplomatUnvalidatedUtf16,
+            ) -> bool,
+        ) -> bool {
+            if empty {
+                cb(&[], &[], &[], "", b"", &[])
+            } else {
+                let utf16: Vec<u16> = "hi😀".encode_utf16().collect();
+                cb(
+                    &[1, 2, 255],
+                    &[10, 65535],
+                    &[100, 0xDEAD_BEEF],
+                    "你好😀",
+                    b"\xff\x00raw",
+                    &utf16,
+                )
+            }
+        }
         #[diplomat::cfg(not(supports = "callback_returns_must_be_fallible"))]
-        #[diplomat::attr(any(kotlin, dotnet), disable)]
+        #[diplomat::attr(kotlin, disable)]
         pub fn test_str_cb_arg(f: impl Fn(&str) -> i32) -> i32 {
             f("bananna")
         }
@@ -112,6 +140,11 @@ pub mod ffi {
         #[diplomat::attr(dotnet, disable)]
         pub fn test_slice_cb_arg(arg: &[u8], f: impl Fn(&[u8])) {
             f(arg);
+        }
+
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_opaque_buf_cb(buf: &CallbackSliceBuf, f: impl Fn(&[u8])) {
+            f(&buf.0);
         }
 
         #[diplomat::cfg(not(supports = "callback_returns_must_be_fallible"))]
@@ -244,6 +277,46 @@ pub mod ffi {
         #[diplomat::cfg(supports = "callback_returns_must_be_fallible")]
         pub fn test_ffi_error_as_ok(t: impl Fn() -> Result<(), FFIError>) -> FFIError {
             t().unwrap_err()
+        }
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    #[diplomat::opaque_mut]
+    pub struct CallbackSliceBuf(Vec<u8>);
+
+    impl CallbackSliceBuf {
+        pub fn new(data: &[u8]) -> Box<Self> {
+            Box::new(Self(data.to_vec()))
+        }
+
+        pub fn borrow<'a>(&'a self) -> &'a [u8] {
+            &self.0
+        }
+
+        pub fn clear(&mut self) {
+            self.0.clear();
+        }
+
+        pub fn len(&self) -> usize {
+            self.0.len()
+        }
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    #[diplomat::opaque]
+    pub struct SpanCallbackHolder {
+        held: super::SpanCallback,
+    }
+
+    impl SpanCallbackHolder {
+        pub fn new(func: impl Fn(&str, &[u8]) -> usize + 'static) -> Box<Self> {
+            Box::new(Self {
+                held: Box::new(func),
+            })
+        }
+
+        pub fn call(&self, buf: &CallbackSliceBuf) -> usize {
+            (self.held)("stored-😀", &buf.0)
         }
     }
 

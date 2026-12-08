@@ -25,4 +25,14 @@ internal partial struct CallbackWrapper
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_enum_and_struct_return_cb", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern CallbackTestingStruct TestEnumAndStructReturnCb([MarshalAs(UnmanagedType.U1)] bool flag, DiplomatCallback cbEnum, DiplomatCallback cbStruct);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_slices_cb", CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    internal static unsafe extern bool TestSlicesCb([MarshalAs(UnmanagedType.U1)] bool empty, DiplomatCallback cb);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_str_cb_arg", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern int TestStrCbArg(DiplomatCallback f);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_opaque_buf_cb", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern void TestOpaqueBufCb(CallbackSliceBuf* buf, DiplomatCallback f);
 }

@@ -190,6 +190,15 @@ struct DiplomatBorrowedSpanTemplate<'a> {
     namespace: &'a str,
 }
 
+/// `DiplomatUtf8Span` — a zero-copy, read-only `ref struct` view over valid
+/// UTF-8 bytes owned by Rust (`&str` callback parameters). Needs
+/// `System.Memory`, so it's emitted only when a callback actually takes `&str`.
+#[derive(Template)]
+#[template(path = "dotnet/DiplomatUtf8Span.cs.jinja", escape = "none")]
+struct DiplomatUtf8SpanTemplate<'a> {
+    namespace: &'a str,
+}
+
 /// `Diplomat.Utf8` — explicit, named UTF-16 `string` -> UTF-8 `byte[]`
 /// clone, used wherever a validated `&str` parameter forces a transcode
 /// that can't be avoided (see `gen::method`'s `Slice::Str` lowering).
@@ -427,6 +436,7 @@ pub(crate) fn run<'tcx>(
         option_struct_registry: std::cell::RefCell::new(std::collections::HashMap::new()),
         callback_struct_registry: std::cell::RefCell::new(std::collections::HashMap::new()),
         store_graph: std::cell::OnceCell::new(),
+        callback_tainted_opaques: std::cell::OnceCell::new(),
     };
 
     /*
@@ -681,6 +691,17 @@ pub(crate) fn run<'tcx>(
             }
             .render()
             .expect("DiplomatCallback template render failed"),
+        );
+    }
+    if callbacks.values().any(|c| c.uses_utf8_span) {
+        add_cs_file(
+            &files,
+            "DiplomatUtf8Span.cs".to_string(),
+            DiplomatUtf8SpanTemplate {
+                namespace: &namespace,
+            }
+            .render()
+            .expect("DiplomatUtf8Span template render failed"),
         );
     }
     for callback in callbacks.into_values() {
@@ -4845,6 +4866,293 @@ mod test {
             make.contains("(arg0).AsFFI();"),
             "the delegate's struct is converted on the way back, got:
 {make}"
+        );
+    }
+
+    #[test]
+    fn string_and_slice_callback_parameters_are_spans_over_rust_memory() {
+        let (files, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run(f: impl Fn(&str, &DiplomatUnvalidatedUtf16, &[u8], &[u16], &[u32]) -> bool) {
+                unimplemented!()
+            }
+        }));
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        let holder = files.get("Holder.cs").expect("expected Holder.cs output");
+        assert!(
+            holder.contains(
+                "public delegate bool RunFCallback(DiplomatUtf8Span arg0, ReadOnlySpan<char> arg1, ReadOnlySpan<byte> arg2, ReadOnlySpan<ushort> arg3, ReadOnlySpan<uint> arg4);"
+            ),
+            "got:\n{holder}"
+        );
+        assert!(holder.contains("Run(RunFCallback f)"), "got:\n{holder}");
+        let glue = files
+            .get("Callback_Holder_run_f.cs")
+            .expect("expected the callback glue");
+        assert!(
+            glue.contains("internal static unsafe class Callback_Holder_run_f"),
+            "got:\n{glue}"
+        );
+        assert!(
+            glue.contains("Create(global::Somelib.Holder.RunFCallback callback)"),
+            "got:\n{glue}"
+        );
+        assert!(
+            glue.contains(
+                "(new DiplomatUtf8Span(arg0.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg0.Ptr, checked((int)arg0.Len))), arg1.Len == 0 ? ReadOnlySpan<char>.Empty : new ReadOnlySpan<char>(arg1.Ptr, checked((int)arg1.Len)), arg2.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg2.Ptr, checked((int)arg2.Len)), arg3.Len == 0 ? ReadOnlySpan<ushort>.Empty : new ReadOnlySpan<ushort>((ushort*)arg3.Ptr, checked((int)arg3.Len)), arg4.Len == 0 ? ReadOnlySpan<uint>.Empty : new ReadOnlySpan<uint>(arg4.Ptr, checked((int)arg4.Len)));"
+            ),
+            "got:\n{glue}"
+        );
+        let utf8_span = files
+            .get("DiplomatUtf8Span.cs")
+            .expect("expected DiplomatUtf8Span.cs");
+        assert!(
+            utf8_span.contains("public readonly ref struct DiplomatUtf8Span"),
+            "got:\n{utf8_span}"
+        );
+        // Callbacks without a span must still build where `System.Memory` is absent.
+        let shared = files
+            .get("DiplomatCallback.cs")
+            .expect("expected DiplomatCallback.cs");
+        assert!(!shared.contains("Span"), "got:\n{shared}");
+    }
+
+    #[test]
+    fn two_span_callbacks_on_one_method_get_their_own_delegates() {
+        let (files, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run(first: impl Fn(&[u8]), second: impl Fn(&[u8])) {
+                unimplemented!()
+            }
+        }));
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        let holder = files.get("Holder.cs").expect("expected Holder.cs output");
+        assert!(
+            holder.contains("Run(RunFirstCallback first, RunSecondCallback second)"),
+            "got:\n{holder}"
+        );
+        // No `&str` callback param -> `DiplomatUtf8Span.cs` is omitted.
+        assert!(!files.contains_key("DiplomatUtf8Span.cs"));
+    }
+
+    #[test]
+    fn colliding_callback_delegate_names_are_rejected() {
+        let (_, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run_a(b_c: impl Fn(&[u8])) {
+                unimplemented!()
+            }
+            pub fn run_a_b(c: impl Fn(&[u8])) {
+                unimplemented!()
+            }
+            pub fn run_f_callback() {
+                unimplemented!()
+            }
+            pub fn run(f: impl Fn(&[u8])) {
+                unimplemented!()
+            }
+        }));
+        assert_eq!(
+            errors.len(),
+            2,
+            "expected 2 collision errors, got: {errors:?}"
+        );
+        assert!(
+            errors.iter().any(|e| e.contains("`RunABCCallback`")),
+            "got: {errors:?}"
+        );
+        assert!(
+            errors.iter().any(|e| e.contains("`RunFCallback`")),
+            "got: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn mutable_slice_with_direct_or_stored_callback_is_rejected() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                #[diplomat::opaque]
+                pub struct ByteBuf;
+
+                #[diplomat::opaque]
+                pub struct View<'a>(&'a [u16]);
+
+                #[diplomat::opaque_mut]
+                pub struct DirectWrapper;
+
+                impl DirectWrapper {
+                    pub fn direct_cb(bytes: &[u8], cb: impl Fn()) {
+                        unimplemented!()
+                    }
+                    pub fn direct_cb_mut(bytes: &mut [u8], cb: impl Fn()) {
+                        unimplemented!()
+                    }
+                    pub fn direct_opt(bytes: Option<&[u8]>, cb: impl Fn()) {
+                        unimplemented!()
+                    }
+                    pub fn direct_unvalidated_utf8(bytes: &DiplomatUnvalidatedUtf8, cb: impl Fn()) {
+                        unimplemented!()
+                    }
+                }
+
+                #[diplomat::opaque]
+                pub struct Builder;
+
+                impl Builder {
+                    pub fn new(cb: impl Fn() + 'static) -> Box<Self> {
+                        unimplemented!()
+                    }
+                    pub fn build(&self) -> Box<Decoder> {
+                        unimplemented!()
+                    }
+                }
+
+                #[diplomat::opaque_mut]
+                pub struct Decoder;
+
+                impl Decoder {
+                    pub fn feed_bytes(&mut self, bytes: &[u8]) {
+                        unimplemented!()
+                    }
+                    pub fn feed_u32s(&mut self, words: &[u32]) {
+                        unimplemented!()
+                    }
+                    pub fn pin_utf16<'a>(&self, text: &'a DiplomatUnvalidatedUtf16) -> Box<View<'a>> {
+                        unimplemented!()
+                    }
+                    pub fn feed_str(&mut self, s: &str) {
+                        unimplemented!()
+                    }
+                    pub fn feed_utf16(&mut self, s: &DiplomatUnvalidatedUtf16) {
+                        unimplemented!()
+                    }
+                    pub fn feed_buf(&mut self, buf: &ByteBuf) {
+                        unimplemented!()
+                    }
+                }
+
+                #[diplomat::opaque]
+                pub struct PlainParser;
+
+                impl PlainParser {
+                    pub fn parse(&self, bytes: &[u8]) {
+                        unimplemented!()
+                    }
+                    pub fn helper(d: &Decoder, bytes: &[u8]) {
+                        unimplemented!()
+                    }
+                }
+            }
+        });
+
+        assert_eq!(
+            errors.len(),
+            8,
+            "expected 8 aliasing diagnostics, got: {errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("ReadOnlyMemory<char>") && e.contains("Rust aliasing UB")),
+            "expected ReadOnlyMemory<char> diagnostic, got: {errors:?}"
+        );
+        assert_eq!(
+            errors
+                .iter()
+                .filter(|e| e.contains("borrows a mutable managed slice"))
+                .count(),
+            7,
+            "expected 7 mutable-slice diagnostics, got: {errors:?}"
+        );
+
+        let decoder = files.get("Decoder.cs").expect("expected Decoder.cs");
+        assert!(decoder.contains("public void FeedStr(string s)"));
+        assert!(decoder.contains("public void FeedUtf16(string s)"));
+        assert!(decoder.contains("public void FeedBuf(ByteBuf buf)"));
+        assert!(!decoder.contains("FeedBytes"));
+        assert!(!decoder.contains("FeedU32s"));
+        assert!(!decoder.contains("PinUtf16"));
+
+        let plain = files
+            .get("PlainParser.cs")
+            .expect("expected PlainParser.cs");
+        assert!(plain.contains("public void Parse(byte[] bytes)"));
+        assert!(!plain.contains("Helper("));
+    }
+
+    #[test]
+    fn stored_tainted_opaque_propagates_to_holder_via_store_or_mut_self() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                #[diplomat::opaque]
+                pub struct Handler;
+
+                impl Handler {
+                    pub fn new(cb: impl Fn() + 'static) -> Box<Self> {
+                        unimplemented!()
+                    }
+                }
+
+                #[diplomat::opaque_mut]
+                pub struct BorrowHolder<'a>(Option<&'a Handler>);
+
+                impl<'a> BorrowHolder<'a> {
+                    pub fn store(&mut self, handler: &'a Handler) {
+                        unimplemented!()
+                    }
+                    pub fn feed(&self, bytes: &[u8]) {
+                        unimplemented!()
+                    }
+                }
+
+                #[diplomat::opaque_mut]
+                pub struct CloneHolder;
+
+                impl CloneHolder {
+                    pub fn attach(&mut self, handler: &Handler) {
+                        unimplemented!()
+                    }
+                    pub fn feed(&self, bytes: &[u8]) {
+                        unimplemented!()
+                    }
+                }
+            }
+        });
+
+        assert_eq!(
+            errors.len(),
+            2,
+            "expected 2 aliasing diagnostics, got: {errors:?}"
+        );
+        for err in &errors {
+            assert!(
+                err.contains("borrows a mutable managed slice") && err.contains("Rust aliasing UB"),
+                "unexpected diagnostic: {err}"
+            );
+        }
+        assert!(!files
+            .get("BorrowHolder.cs")
+            .expect("expected BorrowHolder.cs")
+            .contains("Feed("));
+        assert!(!files
+            .get("CloneHolder.cs")
+            .expect("expected CloneHolder.cs")
+            .contains("Feed("));
+    }
+
+    #[test]
+    fn a_mutable_slice_callback_parameter_is_rejected() {
+        let (_, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run(f: impl Fn(&mut [u8])) {
+                unimplemented!()
+            }
+        }));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("callback `f` takes an unsupported slice parameter")),
+            "got: {errors:?}"
         );
     }
 

@@ -74,6 +74,7 @@ pub(super) struct ItemGenContext<'ctx, 'tcx> {
     pub option_struct_registry: RefCell<HashMap<String, fillable::DotnetOption>>,
     pub callback_struct_registry: RefCell<HashMap<String, DotnetCallback>>,
     pub store_graph: std::cell::OnceCell<method::StoreGraph>,
+    pub callback_tainted_opaques: std::cell::OnceCell<std::collections::BTreeSet<hir::OpaqueId>>,
 }
 
 #[derive(Template)]
@@ -241,7 +242,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             let _guard = self.errors.set_context_ty(ty.name_with_span().into());
             // `None` means an unsupported shape (diagnostic already recorded);
             // the end-gate in `lib.rs` aborts before any file is written.
-            let Some(prepared) = self.prepare_type(display_name, ty) else {
+            let Some(prepared) = self.prepare_type(id, display_name, ty) else {
                 continue;
             };
             uses_pinned_memory |= prepared.uses_pinned_memory();
@@ -277,6 +278,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
     /// one. `None` (diagnostic recorded) for an unsupported type shape.
     fn prepare_type(
         &self,
+        id: hir::TypeId,
         display_name: String,
         ty: hir::TypeDef<'tcx>,
     ) -> Option<PreparedType<'tcx>> {
@@ -288,6 +290,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                 let field_names: Vec<&str> =
                     fields.iter().map(|field| field.name.as_str()).collect();
                 let members = self.build_members(
+                    id,
                     &display_name,
                     &struct_def.methods,
                     &field_names,
@@ -306,6 +309,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             }
             hir::TypeDef::Opaque(opaque_def) => {
                 let members = self.build_members(
+                    id,
                     &display_name,
                     &opaque_def.methods,
                     &[],
@@ -381,6 +385,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
     /// file is written.
     fn build_members(
         &self,
+        owner: hir::TypeId,
         display_name: &str,
         methods: &'tcx [hir::Method],
         field_names: &[&str],
@@ -389,7 +394,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
     ) -> TypeMembers<'tcx> {
         let lowered: Vec<(Option<AccessorInfo>, MethodInfo<'tcx>)> = methods
             .iter()
-            .filter_map(|m| self.build_method_info(StructMethodContext::new(m)))
+            .filter_map(|m| self.build_method_info(StructMethodContext::new(owner, m)))
             .collect();
         let raw_methods = lowered.iter().map(|(_, m)| m.clone()).collect();
         let (methods, properties) = accessor::route_members(lowered, self.errors);

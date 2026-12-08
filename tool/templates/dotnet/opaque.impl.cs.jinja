@@ -74,6 +74,13 @@ public partial class {{ name }}{% if manually_disposable %}: IDisposable{% endif
 {%- include "dotnet/method_body.cs.jinja" %}
         }
     }
+    {%- for delegate in method.inputs.callback_delegates %}
+
+    /// <remarks>
+    /// Each span is a view of memory Rust owns. It is valid only until the callback returns.
+    /// </remarks>
+    {{ delegate.declaration }}
+    {%- endfor %}
     {%- endfor %}
 
     private void Cleanup()

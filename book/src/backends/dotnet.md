@@ -239,9 +239,32 @@ CallbackHolder holder = CallbackHolder.New(v => v + 1);
 int four = holder.Call(3);
 ```
 
-A callback can take primitives, enums and structs, and can return nothing or any of those.
-Strings, slices, opaques, `Option` and `Result` are not supported in callbacks yet; such a
-method is rejected during generation, so disable it with `#[diplomat::attr(dotnet, disable)]`.
+A callback can take primitives, enums, structs, strings (`&str`, `&DiplomatUnvalidatedUtf8`,
+`&DiplomatUnvalidatedUtf16`) and immutable primitive slices (`&[u8]`, `&[u16]`, `&[u32]`).
+A callback can return nothing, a primitive, an enum or a struct. Opaques, `Option` and
+`Result` are not supported in callbacks yet; such a method is rejected during generation, so
+disable it with `#[diplomat::attr(dotnet, disable)]`.
+
+A string or slice parameter arrives as a zero-copy `ref struct` view over memory Rust owns:
+`DiplomatUtf8Span` for validated UTF-8 `&str` (exposing raw `.Bytes` and explicit `.ToString()`
+decoding), `ReadOnlySpan<byte>` for `&[u8]` and `&DiplomatUnvalidatedUtf8`, `ReadOnlySpan<char>`
+for `&DiplomatUnvalidatedUtf16`, and `ReadOnlySpan<ushort>` / `ReadOnlySpan<uint>` for `&[u16]`
+/ `&[u32]`. The view is valid only until the callback returns; to keep the data, copy it yourself
+with `ToArray()` or `ToString()`. `Action` and `Func` cannot take a `ref struct`, so such a
+callback gets its own delegate type, nested in the type that declares the method and named after
+the method and the parameter:
+
+```rust
+impl Reader {
+    pub fn read(&self, on_chunk: impl Fn(&[u8])) { ... }
+}
+```
+
+```csharp
+public delegate void ReadOnChunkCallback(ReadOnlySpan<byte> arg0);  // inside Reader
+
+reader.Read(chunk => total += chunk.Length);
+```
 
 The delegate stays alive for as long as Rust holds the callback, and is released when Rust
 drops it: at the end of the call for a plain `impl Fn`, or when the Rust value that stored a
@@ -257,6 +280,23 @@ Rust runs a callback on the thread that is making the native call, while that ca
 in progress. The borrow rules above still apply inside it: a callback that calls back into a
 value that is in the middle of a `&mut self` call gets the same `InvalidOperationException`
 as any other overlapping mutation, which then ends the process.
+
+Because C# arrays have no borrow lock, methods that take a borrowed mutable managed array
+(`&[u8]`, `&mut [u8]`, `&DiplomatUnvalidatedUtf8`, `&[u32]`, `&mut [u32]`, or a
+borrowed-by-return `ReadOnlyMemory`) and can re-enter a C# callback — either directly through
+a callback parameter or through an opaque reachable from one — are rejected during generation
+rather than silently copying. Pass an opaque buffer (guarded by `RustHandle` borrow leases)
+instead, or use `&str` / `&DiplomatUnvalidatedUtf16` for text.
+
+Two static-analysis boundaries apply to that check:
+
+* Because HIR does not distinguish `'static` from non-`'static` callbacks or observe Rust
+  function bodies, any opaque whose methods take a callback is treated conservatively as
+  potentially retaining one.
+* Conversely, do not smuggle a callback through interior mutability (`RefCell`/`Mutex`) via a
+  shared `&T` parameter or through a Rust `static`/`thread_local!` global and invoke it while
+  borrowing a mutable managed array (`&[u8]`/`&mut [u8]`/`&[u32]`/`&mut [u32]`): HIR cannot
+  observe those hidden channels. Use an opaque buffer whenever a method may trigger a callback.
 
 ## Examples
 The best way to learn to use the .NET backend is to first understand Diplomat generally
