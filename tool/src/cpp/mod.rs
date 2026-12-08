@@ -92,14 +92,17 @@ pub(crate) fn run<'tcx>(
     #[template(path = "cpp/runtime.hpp.jinja", escape = "none")]
     struct Runtime<'a> {
         guard_prefix: &'a str,
+        fn_prefix: &'a str,
         lib_name: Option<&'a str>,
     }
     let lib_name = config.shared_config.lib_name.as_deref();
     let include_guard_prefix = lib_name
         .map(|x| format!("{}_", x.to_ascii_uppercase()))
         .unwrap_or_default();
+    let fn_prefix = lib_name.map(|x| format!("{x}_")).unwrap_or_default();
     let runtime = Runtime {
         guard_prefix: &include_guard_prefix,
+        fn_prefix: &fn_prefix,
         lib_name,
     };
     files.add_file("diplomat_runtime.hpp".into(), runtime.to_string());
