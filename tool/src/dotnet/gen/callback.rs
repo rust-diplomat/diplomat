@@ -14,6 +14,11 @@ pub(crate) struct DotnetCallback {
     pub(crate) name: String,
     /// The delegate the caller passes, such as `Func<int, int>`.
     pub(super) delegate_type: String,
+    /// True when the trampoline wraps a raw pointer in a span.
+    pub(super) needs_unsafe: bool,
+    /// True when any parameter uses `DiplomatUtf8Span` (validated `&str`),
+    /// gating emission of `DiplomatUtf8Span.cs`.
+    pub(crate) uses_utf8_span: bool,
     /// `None` when the callback returns nothing.
     pub(super) ok: Option<CallbackValue>,
     pub(super) params: Vec<DotnetCallbackParam>,

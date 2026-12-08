@@ -9,7 +9,7 @@ using ObjCRuntime;
 
 namespace {{ namespace }}.Diplomat;
 
-internal static class {{ name }}
+internal static {% if needs_unsafe %}unsafe {% endif %}class {{ name }}
 {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     {%- if returns_bool() %}

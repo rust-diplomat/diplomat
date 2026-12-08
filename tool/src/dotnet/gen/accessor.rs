@@ -438,4 +438,18 @@ pub(super) fn reject_member_collisions(
             ));
         }
     }
+    for method in methods {
+        for delegate in &method.inputs.callback_delegates {
+            let Some(existing) = seen.insert(&delegate.name, "a generated callback delegate")
+            else {
+                continue;
+            };
+            errors.push_error(format!(
+                "[.NET backend] `{ty}` would have two members named `{}`: a generated \
+                 callback delegate and {existing}. Rename the Rust method or callback \
+                 parameter so the nested delegate name is unique.",
+                delegate.name
+            ));
+        }
+    }
 }

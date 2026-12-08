@@ -27,6 +27,7 @@ use diplomat_core::hir::{
     borrowing_param::{BorrowedLifetimeInfo, LifetimeEdgeKind, ParamBorrowInfo},
     MaybeOwn, Method, SpecialMethod,
 };
+use heck::ToUpperCamelCase;
 
 use crate::dotnet::r#gen::fillable::{
     DotnetErrorType, DotnetOption, DotnetResult, ErrorInfo, OptionInfo,
@@ -119,12 +120,17 @@ impl Display for RawExpr {
 /// the callback signature, but not the owner type whose method contains it.
 #[derive(Clone, Copy)]
 pub(super) struct StructMethodContext<'ctx> {
+    owner: hir::TypeId,
     method: &'ctx Method,
 }
 
 impl<'ctx> StructMethodContext<'ctx> {
-    pub(super) fn new(method: &'ctx Method) -> Self {
-        Self { method }
+    pub(super) fn new(owner: hir::TypeId, method: &'ctx Method) -> Self {
+        Self { owner, method }
+    }
+
+    pub(super) fn owner(&self) -> hir::TypeId {
+        self.owner
     }
 
     pub(super) fn method(&self) -> &'ctx Method {
@@ -586,6 +592,10 @@ struct InputLowering {
     /// shape that cannot be a property at all (a callback).
     accessor_value: Option<AccessorValue>,
 
+    /// The `public delegate` a callback with span parameters declares in the
+    /// owning type, since `Action`/`Func` cannot take a `ReadOnlySpan<T>`.
+    callback_delegate: Option<CallbackDelegate>,
+
     /// Wrapper to `GC.KeepAlive` after the raw call — else the GC may free its
     /// pointer mid-call. `Some` for opaque self/params, `None` otherwise.
     keep_alive_target: Option<String>,
@@ -593,6 +603,12 @@ struct InputLowering {
     /// `Some` for a `ReadOnlyMemory` param the output borrows — pin statements
     /// and the keep-alive edge both derive from it.
     borrowed_slice_pin: Option<SlicePin>,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct CallbackDelegate {
+    pub(super) name: String,
+    pub(super) declaration: String,
 }
 
 #[derive(Debug, Clone)]
@@ -721,6 +737,8 @@ pub(super) struct DotnetInputs {
     borrow_leases: Vec<OpaqueBorrowLease>,
     pub(super) fix_statements: Vec<String>,
     pub(super) to_bytes_statements: Vec<String>,
+    /// Delegate declarations this method's callbacks need in the owning type.
+    pub(super) callback_delegates: Vec<CallbackDelegate>,
     /// The value a setter assigns, i.e. what its property exposes. `None` for
     /// every method that is not a setter.
     pub(super) setter_value: Option<AccessorValue>,
@@ -1536,6 +1554,134 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             }
             graph
         })
+    }
+
+    /// Opaques that may retain or reach a C# callback or trait (either because a
+    /// method on that opaque takes `impl Fn`/`impl Trait`, or because a method
+    /// taking a callback/trait or already-tainted opaque returns it). Built once
+    /// per run to a fixed point so borrowed managed arrays cannot alias Rust
+    /// slices across a re-entrant C# callback or trait invocation.
+    fn callback_tainted_opaques(&self) -> &BTreeSet<hir::OpaqueId> {
+        self.callback_tainted_opaques.get_or_init(|| {
+            let methods: Vec<&Method> = self
+                .tcx
+                .all_types()
+                .filter(|(_, ty)| !ty.attrs().disable)
+                .flat_map(|(_, ty)| ty.methods())
+                .chain(self.tcx.all_free_functions().map(|(_, f)| f))
+                .filter(|m| !m.attrs.disable)
+                .collect();
+
+            let store_graph = self.store_graph();
+            let mut tainted = BTreeSet::new();
+            let mut changed = true;
+            while changed {
+                changed = false;
+                for method in &methods {
+                    let has_cb_or_trait = method
+                        .params
+                        .iter()
+                        .any(|p| matches!(p.ty, hir::Type::Callback(_) | hir::Type::ImplTrait(_)));
+                    let self_opaque = match method.param_self.as_ref().map(|s| &s.ty) {
+                        Some(hir::SelfType::Opaque(path)) => Some(path.tcx_id),
+                        _ => None,
+                    };
+                    let self_is_mut = matches!(
+                        method.param_self.as_ref().map(|s| &s.ty),
+                        Some(hir::SelfType::Opaque(path))
+                            if path.owner.mutability == hir::Mutability::Mutable
+                    );
+                    let has_tainted_input = self_opaque.is_some_and(|id| tainted.contains(&id))
+                        || method.params.iter().any(|p| {
+                            matches!(&p.ty, hir::Type::Opaque(path) if tainted.contains(&path.tcx_id))
+                        });
+
+                    if has_cb_or_trait {
+                        if let Some(id) = self_opaque {
+                            changed |= tainted.insert(id);
+                        }
+                        for p in &method.params {
+                            if let hir::Type::Opaque(path) = &p.ty {
+                                if path.owner.mutability == hir::Mutability::Mutable {
+                                    changed |= tainted.insert(path.tcx_id);
+                                }
+                            }
+                        }
+                    }
+
+                    if has_tainted_input {
+                        if self_is_mut {
+                            if let Some(id) = self_opaque {
+                                changed |= tainted.insert(id);
+                            }
+                        }
+                        for p in &method.params {
+                            if let hir::Type::Opaque(path) = &p.ty {
+                                if path.owner.mutability == hir::Mutability::Mutable {
+                                    changed |= tainted.insert(path.tcx_id);
+                                }
+                            }
+                        }
+                    }
+
+                    if has_cb_or_trait || has_tainted_input {
+                        let (success, error) = match &method.output {
+                            hir::ReturnType::Infallible(s) | hir::ReturnType::Nullable(s) => {
+                                (s, None)
+                            }
+                            hir::ReturnType::Fallible(s, e) => (s, e.as_ref()),
+                        };
+                        if let hir::SuccessType::OutType(hir::Type::Opaque(path)) = success {
+                            changed |= tainted.insert(path.tcx_id);
+                        }
+                        if let Some(hir::Type::Opaque(path)) = error {
+                            changed |= tainted.insert(path.tcx_id);
+                        }
+                    }
+                }
+                for (holder, sources) in store_graph {
+                    if sources.iter().any(|s| tainted.contains(s)) {
+                        changed |= tainted.insert(*holder);
+                    }
+                }
+            }
+            tainted
+        })
+    }
+
+    fn callback_aliasing_reason(&self, method: &Method) -> Option<String> {
+        for param in &method.params {
+            match &param.ty {
+                hir::Type::ImplTrait(_) => {
+                    return Some(format!("trait parameter `{}`", param.name));
+                }
+                hir::Type::Callback(_) => {
+                    return Some(format!("callback parameter `{}`", param.name));
+                }
+                _ => {}
+            }
+        }
+        let tainted = self.callback_tainted_opaques();
+        if let Some(hir::SelfType::Opaque(path)) = method.param_self.as_ref().map(|s| &s.ty) {
+            if tainted.contains(&path.tcx_id) {
+                return Some(format!(
+                    "receiver `{}` which may hold a C# callback or trait",
+                    self.opaque_name_borrowed(path)
+                ));
+            }
+        }
+        for param in &method.params {
+            if let hir::Type::Opaque(path) = &param.ty {
+                if tainted.contains(&path.tcx_id) {
+                    return Some(format!(
+                        "parameter `{}` of type `{}` which may hold a C# callback or trait",
+                        param.name,
+                        self.opaque_name_borrowed(path)
+                    ));
+                }
+            }
+        }
+        None
     }
 
     fn stored_borrows(
@@ -2388,6 +2534,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         let mut borrow_leases = Vec::new();
         let mut fix_statements = Vec::new();
         let mut to_bytes_statements = Vec::new();
+        let mut callback_delegates = Vec::new();
         let mut setter_value = None;
         let mut keep_alive_targets = Vec::new();
         let mut borrowed_slice_pins = Vec::new();
@@ -2439,6 +2586,9 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             if let Some(to_bytes) = &p.to_bytes_statement {
                 to_bytes_statements.push(to_bytes.clone());
             }
+            if let Some(delegate) = &p.callback_delegate {
+                callback_delegates.push(delegate.clone());
+            }
             if let Some(target) = &p.keep_alive_target {
                 keep_alive_targets.push(target.clone());
             }
@@ -2468,6 +2618,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             borrow_leases,
             fix_statements,
             to_bytes_statements,
+            callback_delegates,
             setter_value,
             keep_alive_targets,
             borrowed_slice_pins,
@@ -2577,6 +2728,16 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         let element_type = element.element_type();
         let arg_name = input_context.local_name();
         let raw_name = input_context.raw_name();
+        if let Some(reason) = self.callback_aliasing_reason(input_context.method().method()) {
+            self.errors.push_error(format!(
+                "[.NET backend] parameter `{arg_name}` borrows a mutable managed slice in a \
+                 method that may invoke a C# callback or trait (via {reason}); mutating that \
+                 array (or reading it during `&mut`) from inside the callback causes Rust \
+                 aliasing UB. Pass an opaque buffer (guarded by RustHandle borrow leases) \
+                 instead, or disable this method for .NET."
+            ));
+            return None;
+        }
         let ptr = self.slice_local_name(input_context.local_base(), "Ptr");
 
         Some(if matches!(borrow_info, ParamBorrowInfo::BorrowedSlice) {
@@ -2868,6 +3029,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                                         _ => AccessorMarshal::UnvalidatedUtf8Param,
                                     },
                                 )),
+                                callback_delegate: None,
                                 keep_alive_target: None,
                                 borrowed_slice_pin: None,
                             }
@@ -2885,6 +3047,20 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                             let ptr = self.slice_local_name(base, "Ptr");
 
                             if matches!(borrow_info, ParamBorrowInfo::BorrowedSlice) {
+                                if let Some(reason) =
+                                    self.callback_aliasing_reason(input_context.method().method())
+                                {
+                                    self.errors.push_error(format!(
+                                        "[.NET backend] parameter `{arg_name}` pins a \
+                                         `ReadOnlyMemory<char>` (which can wrap a mutable `char[]`) \
+                                         in a method that may invoke a C# callback or trait (via \
+                                         {reason}); mutating the backing array from inside the \
+                                         callback causes Rust aliasing UB. Pass an opaque buffer \
+                                         (guarded by RustHandle borrow leases) instead, or disable \
+                                         this method for .NET."
+                                    ));
+                                    return None;
+                                }
                                 let pin = self.slice_local_name(base, "Pin");
                                 InputLowering {
                                     raw_param: format!("DiplomatSliceU16 {raw_name}"),
@@ -3108,18 +3284,10 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             }
         };
 
-        // `Func` and `Action` stop at 16 parameters.
-        if callback.params.len() > 16 {
-            self.errors.push_error(format!(
-                "[.NET backend] callback `{arg_name}` takes {} parameters; at most 16 are \
-                 supported",
-                callback.params.len()
-            ));
-            return None;
-        }
-
         let mut delegate_args = Vec::new();
         let mut params = Vec::new();
+        let mut takes_span = false;
+        let mut uses_utf8_span = false;
         for (index, param) in callback.params.iter().enumerate() {
             let name = format!("arg{index}");
             let (delegate_arg, raw_decl, managed_expr) = match &param.ty {
@@ -3155,6 +3323,73 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                     let managed_expr = format!("{ty}.FromFFI({name})");
                     (ty, raw_decl, managed_expr)
                 }
+                hir::Type::Slice(slice) => {
+                    let (delegate_arg, raw, managed_expr) = match slice {
+                        hir::Slice::Str(_, hir::StringEncoding::Utf8) => {
+                            uses_utf8_span = true;
+                            let span_expr = format!(
+                                "{name}.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>({name}.Ptr, checked((int){name}.Len))"
+                            );
+                            (
+                                "DiplomatUtf8Span".to_string(),
+                                "DiplomatSliceU8",
+                                format!("new DiplomatUtf8Span({span_expr})"),
+                            )
+                        }
+                        hir::Slice::Str(_, hir::StringEncoding::UnvalidatedUtf8) => (
+                            "ReadOnlySpan<byte>".to_string(),
+                            "DiplomatSliceU8",
+                            format!(
+                                "{name}.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>({name}.Ptr, checked((int){name}.Len))"
+                            ),
+                        ),
+                        hir::Slice::Str(_, hir::StringEncoding::UnvalidatedUtf16) => (
+                            "ReadOnlySpan<char>".to_string(),
+                            "DiplomatSliceU16",
+                            format!(
+                                "{name}.Len == 0 ? ReadOnlySpan<char>.Empty : new ReadOnlySpan<char>({name}.Ptr, checked((int){name}.Len))"
+                            ),
+                        ),
+                        hir::Slice::Primitive(MaybeOwn::Borrow(borrow), prim)
+                            if borrow.mutability == hir::Mutability::Immutable =>
+                        {
+                            let (element, raw, ptr) = match self.lower_primitive(prim)? {
+                                DotnetPrimitives::Byte => {
+                                    ("byte", "DiplomatSliceU8", format!("{name}.Ptr"))
+                                }
+                                // `DiplomatSliceU16` types its pointer for UTF-16 text.
+                                DotnetPrimitives::UShort => {
+                                    ("ushort", "DiplomatSliceU16", format!("(ushort*){name}.Ptr"))
+                                }
+                                DotnetPrimitives::UInt => {
+                                    ("uint", "DiplomatSliceU32", format!("{name}.Ptr"))
+                                }
+                                other => {
+                                    self.errors.push_error(format!(
+                                        "[.NET backend] callback `{arg_name}` takes an \
+                                         unsupported slice element type `{other}`; `&[u8]`, \
+                                         `&[u16]` and `&[u32]` are supported"
+                                    ));
+                                    return None;
+                                }
+                            };
+                            let span = format!("ReadOnlySpan<{element}>");
+                            let managed_expr = format!(
+                                "{name}.Len == 0 ? {span}.Empty : new {span}({ptr}, checked((int){name}.Len))"
+                            );
+                            (span, raw, managed_expr)
+                        }
+                        other => {
+                            self.errors.push_error(format!(
+                                "[.NET backend] callback `{arg_name}` takes an unsupported slice \
+                                 parameter `{other:?}`"
+                            ));
+                            return None;
+                        }
+                    };
+                    takes_span = true;
+                    (delegate_arg, format!("{raw} {name}"), managed_expr)
+                }
                 other => {
                     self.errors.push_error(format!(
                         "[.NET backend] callback `{arg_name}` takes a parameter type that is \
@@ -3170,13 +3405,56 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             });
         }
 
-        let delegate_type = match ok.as_ref().map(CallbackValue::managed_type) {
-            None if delegate_args.is_empty() => "Action".to_string(),
-            None => format!("Action<{}>", delegate_args.join(", ")),
-            Some(ret) => {
-                delegate_args.push(ret);
-                format!("Func<{}>", delegate_args.join(", "))
+        let ret = ok.as_ref().map(CallbackValue::managed_type);
+        let mut callback_delegate = None;
+        // The name a caller writes, and the same type as the trampoline sees it
+        // from the `Diplomat` namespace.
+        let (delegate_type, qualified_delegate_type) = if takes_span {
+            let delegate_name = format!(
+                "{}{}Callback",
+                input_context
+                    .method()
+                    .method()
+                    .name
+                    .as_str()
+                    .to_upper_camel_case(),
+                input_context.rust_ident().to_upper_camel_case()
+            );
+            let delegate_params: Vec<String> = delegate_args
+                .iter()
+                .enumerate()
+                .map(|(index, ty)| format!("{ty} arg{index}"))
+                .collect();
+            callback_delegate = Some(CallbackDelegate {
+                name: delegate_name.clone(),
+                declaration: format!(
+                    "public delegate {} {delegate_name}({});",
+                    ret.as_deref().unwrap_or("void"),
+                    delegate_params.join(", ")
+                ),
+            });
+            let owner = self.formatter.fmt_type_name(input_context.method().owner());
+            let qualified = format!("global::{}.{owner}.{delegate_name}", self.namespace);
+            (delegate_name, qualified)
+        } else {
+            // `Func` and `Action` stop at 16 parameters.
+            if delegate_args.len() > 16 {
+                self.errors.push_error(format!(
+                    "[.NET backend] callback `{arg_name}` takes {} parameters; at most 16 are \
+                     supported",
+                    delegate_args.len()
+                ));
+                return None;
             }
+            let delegate_type = match ret {
+                None if delegate_args.is_empty() => "Action".to_string(),
+                None => format!("Action<{}>", delegate_args.join(", ")),
+                Some(ret) => {
+                    delegate_args.push(ret);
+                    format!("Func<{}>", delegate_args.join(", "))
+                }
+            };
+            (delegate_type.clone(), delegate_type)
         };
         let callback_name = format!(
             "Callback_{}_{}",
@@ -3188,7 +3466,9 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             DotnetCallback {
                 namespace: self.namespace.to_string(),
                 name: callback_name.clone(),
-                delegate_type: delegate_type.clone(),
+                delegate_type: qualified_delegate_type,
+                needs_unsafe: takes_span,
+                uses_utf8_span,
                 ok,
                 params,
             },
@@ -3201,6 +3481,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             validation_statement: Some(format!(
                 "if ({arg_name} == null) throw new ArgumentNullException(nameof({arg_name}));"
             )),
+            callback_delegate,
             // No `accessor_value`: a delegate has no property marshal, so a
             // setter taking a callback is refused rather than given one.
             ..Default::default()
