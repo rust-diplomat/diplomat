@@ -9,7 +9,7 @@ using ObjCRuntime;
 
 namespace {{ namespace }}.Diplomat;
 
-internal static {% if needs_unsafe %}unsafe {% endif %}class {{ name }}
+internal static {% if needs_unsafe() %}unsafe {% endif %}class {{ name }}
 {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate Raw.{{ raw_result_type }} Run(IntPtr data{{ raw_params() }});
@@ -48,6 +48,38 @@ internal static {% if needs_unsafe %}unsafe {% endif %}class {{ name }}
         try
         {
             box.ClearUnhandledException();
+            {%- let owned = owned_opaques() %}
+            {%- if owned.len() == 1 %}
+            {%- let op = owned[0] %}
+            {%- if op.is_optional %}
+            {{ op.wrapper_type }}? {{ op.managed_var }} = {{ op.raw_name }} == null ? null : new {{ op.wrapper_type }}({{ op.raw_name }});
+            {%- else %}
+            {{ op.wrapper_type }} {{ op.managed_var }} = new {{ op.wrapper_type }}({{ op.raw_name }});
+            {%- endif %}
+            {%- else if owned.len() > 1 %}
+            {%- for op in owned.iter() %}
+            {{ op.wrapper_type }}{% if op.is_optional %}?{% endif %} {{ op.managed_var }};
+            {%- endfor %}
+            try
+            {
+                {%- for op in owned.iter() %}
+                Raw.{{ op.wrapper_type }}* {{ op.raw_var }} = {{ op.raw_name }};
+                {{ op.raw_name }} = null;
+                {%- if op.is_optional %}
+                {{ op.managed_var }} = {{ op.raw_var }} == null ? null : new {{ op.wrapper_type }}({{ op.raw_var }});
+                {%- else %}
+                {{ op.managed_var }} = new {{ op.wrapper_type }}({{ op.raw_var }});
+                {%- endif %}
+                {%- endfor %}
+            }
+            catch
+            {
+                {%- for op in owned.iter() %}
+                if ({{ op.raw_name }} != null) Raw.{{ op.wrapper_type }}.Destroy({{ op.raw_name }});
+                {%- endfor %}
+                throw;
+            }
+            {%- endif %}
             {%- for line in call_lines() %}
             {{ line }}
             {%- endfor %}

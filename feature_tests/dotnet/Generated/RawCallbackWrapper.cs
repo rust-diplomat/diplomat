@@ -32,6 +32,15 @@ internal partial struct CallbackWrapper
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_enum_and_struct_return_cb", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultCallbackTestingStructFFIError TestEnumAndStructReturnCb([MarshalAs(UnmanagedType.U1)] bool flag, DiplomatCallback cbEnum, DiplomatCallback cbStruct);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_owned_opaque_cb", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidFFIError TestOwnedOpaqueCb([MarshalAs(UnmanagedType.U1)] bool includeOptional, DiplomatCallback cb);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_single_owned_opaque_cb", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidFFIError TestSingleOwnedOpaqueCb(DiplomatCallback cb);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_single_opt_owned_opaque_cb", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultIntFFIError TestSingleOptOwnedOpaqueCb([MarshalAs(UnmanagedType.U1)] bool includeSome, DiplomatCallback cb);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_enum_struct_return_cb", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultCallbackEnumStructFFIError TestEnumStructReturnCb(DiplomatCallback cb);
 

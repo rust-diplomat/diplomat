@@ -20,8 +20,6 @@ pub(crate) struct DotnetCallback {
     pub(crate) name: String,
     /// The delegate the caller passes, such as `Func<int, int>` or `Action`.
     pub(super) delegate_type: String,
-    /// True when the trampoline wraps a raw pointer in a span.
-    pub(super) needs_unsafe: bool,
     /// True when any parameter uses `DiplomatUtf8Span` (validated `&str`),
     /// gating emission of `DiplomatUtf8Span.cs`.
     pub(crate) uses_utf8_span: bool,
@@ -41,10 +39,24 @@ pub(crate) struct DotnetCallback {
 }
 
 pub(crate) struct DotnetCallbackParam {
-    /// The parameter as Rust passes it: `int arg0`, `Raw.Point arg1`.
+    /// The parameter as Rust passes it: `int arg0`, `Raw.Point arg1`, `Raw.MyString* arg0`.
     pub(super) raw_decl: String,
-    /// The same value as the delegate takes it: `arg0`, `Point.FromFFI(arg1)`.
+    /// The same value as the delegate takes it: `arg0`, `Point.FromFFI(arg1)`, `managedArg0`.
     pub(super) managed_expr: String,
+    /// True when the native delegate / `Invoke` signature or conversion uses raw pointers.
+    pub(super) needs_unsafe: bool,
+    /// Present for owned opaque parameters (`Box<T>` / `Option<Box<T>>`), which
+    /// are wrapped into locals before any other conversion so an exception in
+    /// another parameter cannot leak Rust-owned memory.
+    pub(super) owned_opaque: Option<OwnedOpaqueParam>,
+}
+
+pub(crate) struct OwnedOpaqueParam {
+    pub(super) wrapper_type: String,
+    pub(super) managed_var: String,
+    pub(super) raw_var: String,
+    pub(super) raw_name: String,
+    pub(super) is_optional: bool,
 }
 
 #[derive(Clone)]
@@ -92,6 +104,17 @@ impl CallbackValue {
 }
 
 impl DotnetCallback {
+    fn needs_unsafe(&self) -> bool {
+        self.params.iter().any(|p| p.needs_unsafe)
+    }
+
+    fn owned_opaques(&self) -> Vec<&OwnedOpaqueParam> {
+        self.params
+            .iter()
+            .filter_map(|p| p.owned_opaque.as_ref())
+            .collect()
+    }
+
     fn raw_params(&self) -> String {
         self.params
             .iter()

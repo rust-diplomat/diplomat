@@ -5369,6 +5369,9 @@ mod test {
                     pub fn bad_struct_ret(f: impl Fn() -> Result<HiddenStruct, CallbackError>) {
                         unimplemented!()
                     }
+                    pub fn bad_opaque_param(f: impl Fn(Box<HiddenOpaque>) -> Result<(), CallbackError>) {
+                        unimplemented!()
+                    }
                     pub fn bad_nested_struct(f: impl Fn() -> Result<NestedOuter, CallbackError>) {
                         unimplemented!()
                     }
@@ -5385,11 +5388,16 @@ mod test {
             "expected disabled struct error, got: {errors:?}"
         );
         assert!(
+            errors.iter().any(|e| e.contains("disabled opaque")),
+            "expected disabled opaque error, got: {errors:?}"
+        );
+        assert!(
             errors.iter().any(|e| e.contains("has unsupported type")),
             "expected unsupported struct field error, got: {errors:?}"
         );
         assert!(!files.contains_key("Callback_Holder_bad_enum_param_f.cs"));
         assert!(!files.contains_key("Callback_Holder_bad_struct_ret_f.cs"));
+        assert!(!files.contains_key("Callback_Holder_bad_opaque_param_f.cs"));
         assert!(!files.contains_key("Callback_Holder_bad_nested_struct_f.cs"));
     }
 
@@ -5501,16 +5509,169 @@ mod test {
     }
 
     #[test]
-    fn unsupported_callback_shapes_are_rejected() {
-        let cases = [
-            (
-                quote! {
-                    pub fn run(f: impl Fn(Box<Holder>) -> Result<(), CallbackError>) {
+    fn owned_opaque_callback_parameters_are_wrapped_before_the_call() {
+        let (files, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run(
+                f: impl Fn(&str, Box<Holder>, Option<Box<Holder>>) -> Result<(), CallbackError>,
+            ) {
+                unimplemented!()
+            }
+        }));
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        let holder = files.get("Holder.cs").expect("expected Holder.cs output");
+        assert!(
+            holder.contains("public static void Run(RunFCallback f)"),
+            "got:\n{holder}"
+        );
+        assert!(
+            holder.contains(
+                "public delegate void RunFCallback(DiplomatUtf8Span arg0, Holder arg1, Holder? arg2);"
+            ),
+            "got:\n{holder}"
+        );
+        let callback = files
+            .get("Callback_Holder_run_f.cs")
+            .expect("expected Callback_Holder_run_f.cs output");
+        for expected in [
+            "internal static unsafe class Callback_Holder_run_f",
+            "private delegate Raw.DiplomatResultVoidCallbackError Run(IntPtr data, DiplomatSliceU8 arg0, Raw.Holder* arg1, Raw.Holder* arg2);",
+            "Raw.Holder* rawArg1 = arg1;",
+            "arg1 = null;",
+            "managedArg1 = new Holder(rawArg1);",
+            "Raw.Holder* rawArg2 = arg2;",
+            "arg2 = null;",
+            "managedArg2 = rawArg2 == null ? null : new Holder(rawArg2);",
+            "if (arg1 != null) Raw.Holder.Destroy(arg1);",
+            "if (arg2 != null) Raw.Holder.Destroy(arg2);",
+            "(new DiplomatUtf8Span(arg0.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg0.Ptr, checked((int)arg0.Len))), managedArg1, managedArg2);",
+        ] {
+            assert!(
+                callback.contains(expected),
+                "missing `{expected}` in:\n{callback}"
+            );
+        }
+    }
+
+    #[test]
+    fn single_owned_opaque_callback_uses_standard_delegate_without_multi_cleanup() {
+        let (files, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run_one(f: impl Fn(Box<Holder>) -> Result<(), CallbackError>) {
+                unimplemented!()
+            }
+            pub fn run_opt(f: impl Fn(Option<Box<Holder>>) -> Result<i32, CallbackError>) {
+                unimplemented!()
+            }
+        }));
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        let holder = files.get("Holder.cs").expect("expected Holder.cs output");
+        assert!(
+            holder.contains("public static void RunOne(Action<Holder> f)"),
+            "got:\n{holder}"
+        );
+        assert!(
+            holder.contains("public static void RunOpt(Func<Holder?, int> f)"),
+            "got:\n{holder}"
+        );
+
+        let cb_one = files
+            .get("Callback_Holder_run_one_f.cs")
+            .expect("expected Callback_Holder_run_one_f.cs");
+        assert!(
+            cb_one.contains("Holder managedArg0 = new Holder(arg0);"),
+            "got:\n{cb_one}"
+        );
+        assert!(
+            !cb_one.contains("Raw.Holder.Destroy"),
+            "single owned opaque should not emit multi-param rollback cleanup:\n{cb_one}"
+        );
+
+        let cb_opt = files
+            .get("Callback_Holder_run_opt_f.cs")
+            .expect("expected Callback_Holder_run_opt_f.cs");
+        assert!(
+            cb_opt.contains("Holder? managedArg0 = arg0 == null ? null : new Holder(arg0);"),
+            "got:\n{cb_opt}"
+        );
+        assert!(
+            !cb_opt.contains("Raw.Holder.Destroy"),
+            "single optional owned opaque should not emit multi-param rollback cleanup:\n{cb_opt}"
+        );
+    }
+
+    fn run_dotnet_with_callback_refs(
+        tk_stream: proc_macro2::TokenStream,
+    ) -> (HashMap<String, String>, Vec<String>) {
+        let file = syn::parse2::<syn::File>(tk_stream).expect("failed to parse test module");
+        let mut attr_validator = BasicAttributeValidator::new("dotnet");
+        attr_validator.support = super::attr_support();
+        let mut cfg = diplomat_core::hir::LoweringConfig::default();
+        cfg.unsafe_references_in_callbacks = true;
+        let tcx = TypeContext::from_syn(
+            &file,
+            cfg,
+            attr_validator,
+            None,
+            &diplomat_core::ast::SpanLocation::None,
+        )
+        .expect("Failed to create context");
+
+        let mut config = Config::default();
+        config.shared_config.lib_name = Some("somelib".to_string());
+        let docs_url_gen = DocsUrlGenerator::with_base_urls(None, HashMap::new());
+        let (files, errors) = super::run(&tcx, &config, &docs_url_gen);
+        let errors = errors
+            .take_all()
+            .into_iter()
+            .map(|e| format!("{}: {}", e.0, e.1))
+            .collect();
+        (files.take_files(), errors)
+    }
+
+    #[test]
+    fn non_static_owned_and_borrowed_opaque_callback_parameters_are_rejected() {
+        let (files, errors) = run_dotnet_with_callback_refs(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum CallbackError {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                #[diplomat::opaque]
+                pub struct View<'a>(&'a [u8]);
+
+                #[diplomat::opaque]
+                pub struct Holder;
+
+                impl Holder {
+                    pub fn run_non_static<'a>(f: impl Fn(Box<View<'a>>) -> Result<(), CallbackError>) {
                         unimplemented!()
                     }
-                },
-                "callback `f` takes a parameter type that is not supported yet",
-            ),
+                    pub fn run_borrowed(f: impl Fn(&Holder) -> Result<(), CallbackError>) {
+                        unimplemented!()
+                    }
+                }
+            }
+        });
+        assert!(
+            errors.iter().any(|e| e.contains("non-`'static` borrow")),
+            "expected non-'static borrow diagnostic, got: {errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("takes a parameter type that is not supported yet")),
+            "expected borrowed opaque rejection, got: {errors:?}"
+        );
+        assert!(!files.contains_key("Callback_Holder_run_non_static_f.cs"));
+        assert!(!files.contains_key("Callback_Holder_run_borrowed_f.cs"));
+    }
+
+    #[test]
+    fn unsupported_callback_shapes_are_rejected() {
+        let cases = [
             (
                 quote! {
                     pub fn run(f: impl Fn(&[f64]) -> Result<(), CallbackError>) {

@@ -35,7 +35,10 @@ use crate::dotnet::r#gen::fillable::{
 
 use super::accessor::{AccessorInfo, AccessorKind, AccessorMarshal, AccessorValue};
 use super::{
-    callback::{CallbackEnumFieldCheck, CallbackValue, DotnetCallback, DotnetCallbackParam},
+    callback::{
+        CallbackEnumFieldCheck, CallbackValue, DotnetCallback, DotnetCallbackParam,
+        OwnedOpaqueParam,
+    },
     DotnetPrimitives, ItemGenContext,
 };
 
@@ -3589,6 +3592,8 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         let mut uses_utf8_span = false;
         for (index, param) in callback.params.iter().enumerate() {
             let name = format!("arg{index}");
+            let mut param_needs_unsafe = false;
+            let mut owned_opaque = None;
             let (delegate_arg, raw_decl, managed_expr) = match &param.ty {
                 hir::Type::Primitive(p) => {
                     let primitive = self.lower_primitive(p)?;
@@ -3698,7 +3703,46 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                         }
                     };
                     takes_span = true;
+                    param_needs_unsafe = true;
                     (delegate_arg, format!("{raw} {name}"), managed_expr)
+                }
+                hir::Type::Opaque(path) if path.is_owned() => {
+                    let opaque_def = path.resolve(self.tcx);
+                    let ty = self.opaque_name(path);
+                    if opaque_def.attrs.disable {
+                        self.errors.push_error(format!(
+                            "[.NET backend] callback `{arg_name}` references disabled opaque `{ty}`"
+                        ));
+                        return None;
+                    }
+                    if path
+                        .lifetimes
+                        .lifetimes()
+                        .any(|l| !matches!(l, hir::MaybeStatic::Static))
+                    {
+                        self.errors.push_error(format!(
+                            "[.NET backend] callback `{arg_name}` takes owned opaque `{ty}` \
+                             carrying a non-`'static` borrow; C# owns the wrapper past the \
+                             callback return so the inner borrow cannot be kept valid"
+                        ));
+                        return None;
+                    }
+                    let raw_decl = format!("Raw.{ty}* {name}");
+                    let is_optional = path.is_optional();
+                    let delegate_arg = if is_optional {
+                        format!("{ty}?")
+                    } else {
+                        ty.clone()
+                    };
+                    let managed_var = format!("managedArg{index}");
+                    owned_opaque = Some(OwnedOpaqueParam {
+                        wrapper_type: ty,
+                        managed_var: managed_var.clone(),
+                        raw_var: format!("rawArg{index}"),
+                        raw_name: name,
+                        is_optional,
+                    });
+                    (delegate_arg, raw_decl, managed_var)
                 }
                 other => {
                     self.errors.push_error(format!(
@@ -3712,6 +3756,8 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             params.push(DotnetCallbackParam {
                 raw_decl,
                 managed_expr,
+                needs_unsafe: param_needs_unsafe || owned_opaque.is_some(),
+                owned_opaque,
             });
         }
 
@@ -3780,7 +3826,6 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                 namespace: self.namespace.to_string(),
                 name: callback_name.clone(),
                 delegate_type: qualified_delegate_type,
-                needs_unsafe: takes_span,
                 uses_utf8_span,
                 ok,
                 raw_result_type,

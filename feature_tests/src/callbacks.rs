@@ -1,4 +1,14 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 type SpanCallback = Box<dyn Fn(&str, &[u8]) -> Result<usize, ffi::FFIError>>;
+
+static LIVE_CALLBACK_OWNED_PROBES: AtomicUsize = AtomicUsize::new(0);
+
+impl Drop for ffi::CallbackOwnedProbe {
+    fn drop(&mut self) {
+        LIVE_CALLBACK_OWNED_PROBES.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 #[diplomat::bridge]
 pub mod ffi {
@@ -140,6 +150,33 @@ pub mod ffi {
                 },
             };
             cb_struct(input)
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_owned_opaque_cb(
+            include_optional: bool,
+            cb: impl Fn(&str, Box<CallbackBuffer>, Option<Box<CallbackBuffer>>) -> Result<(), FFIError>,
+        ) -> Result<(), FFIError> {
+            let first = Box::new(CallbackBuffer("owned-first".into()));
+            let second = include_optional.then(|| Box::new(CallbackBuffer("owned-second".into())));
+            cb("tag", first, second)
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_single_owned_opaque_cb(
+            cb: impl Fn(Box<CallbackOwnedProbe>) -> Result<(), FFIError>,
+        ) -> Result<(), FFIError> {
+            super::LIVE_CALLBACK_OWNED_PROBES.fetch_add(1, super::Ordering::SeqCst);
+            cb(Box::new(CallbackOwnedProbe(42)))
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_single_opt_owned_opaque_cb(
+            include_some: bool,
+            cb: impl Fn(Option<Box<CallbackOwnedProbe>>) -> Result<i32, FFIError>,
+        ) -> Result<i32, FFIError> {
+            let probe = include_some.then(|| {
+                super::LIVE_CALLBACK_OWNED_PROBES.fetch_add(1, super::Ordering::SeqCst);
+                Box::new(CallbackOwnedProbe(99))
+            });
+            cb(probe)
         }
         #[diplomat::attr(not(dotnet), disable)]
         pub fn test_enum_struct_return_cb(
@@ -418,6 +455,41 @@ pub mod ffi {
 
         pub fn call(&mut self, a: i32) -> i32 {
             (self.held)(a)
+        }
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    #[diplomat::opaque_mut]
+    pub struct CallbackBuffer(String);
+
+    impl CallbackBuffer {
+        #[diplomat::attr(auto, constructor)]
+        pub fn new(v: &str) -> Box<Self> {
+            Box::new(Self(v.to_owned()))
+        }
+
+        pub fn set(&mut self, v: &str) {
+            self.0 = v.to_owned();
+        }
+
+        pub fn get(&self, write: &mut diplomat_runtime::DiplomatWrite) {
+            use std::fmt::Write as _;
+            let _ = write!(write, "{}", self.0);
+        }
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    #[diplomat::opaque]
+    pub struct CallbackOwnedProbe(i32);
+
+    impl CallbackOwnedProbe {
+        pub fn tag(&self) -> i32 {
+            self.0
+        }
+
+        pub fn live_count() -> usize {
+            super::LIVE_CALLBACK_OWNED_PROBES.load(super::Ordering::SeqCst)
         }
     }
 

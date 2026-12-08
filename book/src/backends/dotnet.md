@@ -264,9 +264,10 @@ A managed exception cannot unwind across an `extern "C"` boundary into Rust, so:
   (`net48`), CLR-reinjected `ThreadAbortException` cannot be suppressed by a normal `catch` block.
 
 A callback can take primitives, enums, structs, strings (`&str`, `&DiplomatUnvalidatedUtf8`,
-`&DiplomatUnvalidatedUtf16`), and immutable primitive slices (`&[u8]`, `&[u16]`, `&[u32]`).
+`&DiplomatUnvalidatedUtf16`), immutable primitive slices (`&[u8]`, `&[u16]`, `&[u32]`), and
+self-contained owned opaques (`Box<T>` and `Option<Box<T>>`, without non-`'static` inner borrows).
 The `Ok` type of the callback's `Result` can be `()`, a primitive, an enum, or a non-zero-sized
-struct. Opaques, `Option`, and other shapes are rejected during generation, so disable them with
+struct. Borrowed opaques and other shapes are rejected during generation, so disable them with
 `#[diplomat::attr(dotnet, disable)]`.
 
 A string or slice parameter arrives as a zero-copy `ref struct` view over memory Rust owns:
