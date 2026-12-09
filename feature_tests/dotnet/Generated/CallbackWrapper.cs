@@ -468,6 +468,49 @@ public partial struct CallbackWrapper
 
     /// <exception cref="FFIErrorException"></exception>
 
+    public static void TestOwnedOpaqueCb(bool giveSecond, Action<Opaque, Opaque?> cb)
+    {
+        unsafe
+        {
+            if (cb == null) throw new ArgumentNullException(nameof(cb));
+            DiplomatCallbackBox cbBox = new DiplomatCallbackBox(cb, captureException: true);
+            try
+            {
+                DiplomatCallback cbCallback = default;
+                try
+                {
+                    cbCallback = Callback_CallbackWrapper_test_owned_opaque_cb_cb.Create(cbBox);
+                }
+                catch
+                {
+                    cbCallback.Free();
+                    throw;
+                }
+                Raw.DiplomatResultVoidFFIError result;
+                try
+                {
+                    result = Raw.CallbackWrapper.TestOwnedOpaqueCb(giveSecond, cbCallback);
+                }
+                catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+                {
+                    cbCallback.Free();
+                    throw;
+                }
+                if (!result.IsOk)
+                {
+                    throw new FFIErrorException(result.Err, result.Err == FFIError.Ffi ? cbBox.TakeUnhandledException() : null);
+                }
+                return;
+            }
+            finally
+            {
+                cbBox.StopCapturing();
+            }
+        }
+    }
+
+    /// <exception cref="FFIErrorException"></exception>
+
     public static void TestOpaqueBufCb(CallbackSliceBuf buf, TestOpaqueBufCbFCallback f)
     {
         unsafe

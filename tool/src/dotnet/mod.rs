@@ -5501,11 +5501,46 @@ mod test {
     }
 
     #[test]
+    fn an_owned_opaque_callback_parameter_is_wrapped_before_the_call() {
+        let (files, errors) = run_dotnet(callback_test_module(quote! {
+            pub fn run(
+                f: impl Fn(Box<Holder>, Option<Box<Holder>>) -> Result<(), CallbackError>,
+            ) {
+                unimplemented!()
+            }
+        }));
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        let holder = files.get("Holder.cs").expect("expected Holder.cs output");
+        assert!(
+            holder.contains("Run(Action<Holder, Holder?> f)"),
+            "got:\n{holder}"
+        );
+        let glue = files
+            .get("Callback_Holder_run_f.cs")
+            .expect("expected the callback glue");
+        assert!(
+            glue.contains("Run(IntPtr data, Raw.Holder* arg0, Raw.Holder* arg1);"),
+            "got:\n{glue}"
+        );
+        let first = glue
+            .find("Holder managedArg0 = new Holder(arg0);")
+            .unwrap_or_else(|| panic!("got:\n{glue}"));
+        let second = glue
+            .find("Holder? managedArg1 = arg1 == null ? null : new Holder(arg1);")
+            .unwrap_or_else(|| panic!("got:\n{glue}"));
+        let call = glue
+            .find("((Action<Holder, Holder?>)box.Callback)(managedArg0, managedArg1);")
+            .unwrap_or_else(|| panic!("got:\n{glue}"));
+        assert!(first < second && second < call, "got:\n{glue}");
+    }
+
+    #[test]
     fn unsupported_callback_shapes_are_rejected() {
         let cases = [
             (
                 quote! {
-                    pub fn run(f: impl Fn(Box<Holder>) -> Result<(), CallbackError>) {
+                    pub fn run(f: impl Fn(Option<i32>) -> Result<(), CallbackError>) {
                         unimplemented!()
                     }
                 },

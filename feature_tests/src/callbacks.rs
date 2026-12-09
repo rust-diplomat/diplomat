@@ -183,6 +183,20 @@ pub mod ffi {
         }
 
         #[diplomat::attr(not(dotnet), disable)]
+        pub fn test_owned_opaque_cb(
+            give_second: bool,
+            cb: impl Fn(
+                Box<crate::structs::ffi::Opaque>,
+                Option<Box<crate::structs::ffi::Opaque>>,
+            ) -> Result<(), FFIError>,
+        ) -> Result<(), FFIError> {
+            cb(
+                crate::structs::ffi::Opaque::from_str("first"),
+                give_second.then(|| crate::structs::ffi::Opaque::from_str("second")),
+            )
+        }
+
+        #[diplomat::attr(not(dotnet), disable)]
         pub fn test_opaque_buf_cb(
             buf: &CallbackSliceBuf,
             f: impl Fn(&[u8]) -> Result<(), FFIError>,
