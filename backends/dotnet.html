@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a65c9bdd.js";
+            window.path_to_searchindex_js = "../searchindex-b680a5bd.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-548185b0.js"></script>
@@ -406,9 +406,10 @@ returning <code>Err(E.{FfiVariant})</code>, <code>InnerException</code> is best-
 (<code>net48</code>), CLR-reinjected <code>ThreadAbortException</code> cannot be suppressed by a normal <code>catch</code> block.</li>
 </ul>
 <p>A callback can take primitives, enums, structs, strings (<code>&amp;str</code>, <code>&amp;DiplomatUnvalidatedUtf8</code>,
-<code>&amp;DiplomatUnvalidatedUtf16</code>), and immutable primitive slices (<code>&amp;[u8]</code>, <code>&amp;[u16]</code>, <code>&amp;[u32]</code>).
+<code>&amp;DiplomatUnvalidatedUtf16</code>), immutable primitive slices (<code>&amp;[u8]</code>, <code>&amp;[u16]</code>, <code>&amp;[u32]</code>), and
+self-contained owned opaques (<code>Box&lt;T&gt;</code> and <code>Option&lt;Box&lt;T&gt;&gt;</code>, without non-<code>'static</code> inner borrows).
 The <code>Ok</code> type of the callback’s <code>Result</code> can be <code>()</code>, a primitive, an enum, or a non-zero-sized
-struct. Opaques, <code>Option</code>, and other shapes are rejected during generation, so disable them with
+struct. Borrowed opaques and other shapes are rejected during generation, so disable them with
 <code>#[diplomat::attr(dotnet, disable)]</code>.</p>
 <p>A string or slice parameter arrives as a zero-copy <code>ref struct</code> view over memory Rust owns:
 <code>DiplomatUtf8Span</code> for validated UTF-8 <code>&amp;str</code> (exposing raw <code>.Bytes</code> and explicit <code>.ToString()</code>
