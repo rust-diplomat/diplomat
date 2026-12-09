@@ -237,6 +237,122 @@ public class CallbackTests
         Assert.Equal("bool-cb", Assert.IsType<ArgumentException>(boolEx.InnerException).Message);
     }
 
+    [Fact]
+    public void Callback_ReceivesOwnedAndOptionalOwnedOpaques_AndTransfersOwnership()
+    {
+        CallbackBuffer? keptFirst = null;
+        CallbackBuffer? keptSecond = null;
+
+        CallbackWrapper.TestOwnedOpaqueCb(true, (tag, first, second) =>
+        {
+            Assert.Equal("tag", tag.ToString());
+            keptFirst = first;
+            keptSecond = second;
+        });
+
+        using (keptFirst)
+        using (keptSecond)
+        {
+            Assert.NotNull(keptFirst);
+            Assert.NotNull(keptSecond);
+            Assert.Equal("owned-first", keptFirst!.Get());
+            Assert.Equal("owned-second", keptSecond!.Get());
+            keptFirst.Set("still-owned");
+            Assert.Equal("still-owned", keptFirst.Get());
+        }
+
+        CallbackBuffer? keptOnly = null;
+        CallbackWrapper.TestOwnedOpaqueCb(false, (tag, first, second) =>
+        {
+            Assert.Equal("tag", tag.ToString());
+            Assert.Null(second);
+            keptOnly = first;
+        });
+
+        using (keptOnly)
+        {
+            Assert.NotNull(keptOnly);
+            Assert.Equal("owned-first", keptOnly!.Get());
+        }
+
+        // Throwing inside the callback after ownership transfer still propagates the error cleanly.
+        FFIErrorException thrown = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestOwnedOpaqueCb(true, (_, first, second) =>
+            {
+                using (first)
+                using (second)
+                {
+                    throw new InvalidOperationException("owned-boom");
+                }
+            }));
+        Assert.Equal(FFIError.Ffi, thrown.Inner);
+        Assert.Equal("owned-boom", Assert.IsType<InvalidOperationException>(thrown.InnerException).Message);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ReceiveSingleOwnedProbeAndRelease(bool throwInCallback)
+    {
+        if (throwInCallback)
+        {
+            FFIErrorException ex = Assert.Throws<FFIErrorException>(() =>
+                CallbackWrapper.TestSingleOwnedOpaqueCb(probe =>
+                {
+                    Assert.Equal(42, probe.Tag());
+                    Assert.Equal((nuint)1, CallbackOwnedProbe.LiveCount());
+                    throw new InvalidOperationException("probe-boom");
+                }));
+            Assert.Equal(FFIError.Ffi, ex.Inner);
+            Assert.Equal("probe-boom", Assert.IsType<InvalidOperationException>(ex.InnerException).Message);
+        }
+        else
+        {
+            CallbackWrapper.TestSingleOwnedOpaqueCb(probe =>
+            {
+                Assert.Equal(42, probe.Tag());
+                Assert.Equal((nuint)1, CallbackOwnedProbe.LiveCount());
+            });
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReceiveOptionalOwnedProbe(bool includeSome)
+    {
+        return CallbackWrapper.TestSingleOptOwnedOpaqueCb(includeSome, probe =>
+        {
+            if (includeSome)
+            {
+                Assert.NotNull(probe);
+                Assert.Equal((nuint)1, CallbackOwnedProbe.LiveCount());
+                return probe!.Tag();
+            }
+            Assert.Null(probe);
+            Assert.Equal((nuint)0, CallbackOwnedProbe.LiveCount());
+            return -1;
+        });
+    }
+
+    [Fact]
+    public void Callback_SingleOwnedOpaque_RunsRustDropExactlyOnce_OnNormalAndThrowPaths()
+    {
+        TestGc.ForceUntil(() => CallbackOwnedProbe.LiveCount() == (nuint)0);
+        Assert.Equal((nuint)0, CallbackOwnedProbe.LiveCount());
+
+        ReceiveSingleOwnedProbeAndRelease(throwInCallback: false);
+        TestGc.ForceUntil(() => CallbackOwnedProbe.LiveCount() == (nuint)0);
+        Assert.Equal((nuint)0, CallbackOwnedProbe.LiveCount());
+
+        ReceiveSingleOwnedProbeAndRelease(throwInCallback: true);
+        TestGc.ForceUntil(() => CallbackOwnedProbe.LiveCount() == (nuint)0);
+        Assert.Equal((nuint)0, CallbackOwnedProbe.LiveCount());
+
+        Assert.Equal(99, ReceiveOptionalOwnedProbe(includeSome: true));
+        TestGc.ForceUntil(() => CallbackOwnedProbe.LiveCount() == (nuint)0);
+        Assert.Equal((nuint)0, CallbackOwnedProbe.LiveCount());
+
+        Assert.Equal(-1, ReceiveOptionalOwnedProbe(includeSome: false));
+        Assert.Equal((nuint)0, CallbackOwnedProbe.LiveCount());
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (SpanCallbackHolder, WeakReference) StoreSpanCallback()
     {
