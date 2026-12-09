@@ -15,7 +15,7 @@ use crate::{ast, Env};
 use core::fmt::{self, Display};
 use smallvec::SmallVec;
 use std::borrow::Cow;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Index;
 
 /// A context type owning all types exposed to Diplomat.
@@ -234,14 +234,10 @@ impl TypeContext {
         s: &'ast syn::File,
         cfg: LoweringConfig,
         attr_validator: impl AttributeValidator + 'static,
-        import_map : HashMap<String, (syn::File, SpanLocation)>,
+        import_types : BTreeMap<String, Env>,
         include_info: Option<ast::ModuleIncludeInfo<'ast>>,
         entry_location: &SpanLocation,
     ) -> Result<Self, Vec<ErrorAndContext>> {
-        let import_types = import_map.iter().map(|(crate_name, file_and_loc)| {
-            (crate_name.clone(), ast::File::from_syn(&file_and_loc.0, include_info.clone(), &file_and_loc.1).all_types())
-        }).collect();
-
         let types = ast::File::from_syn(s, include_info, entry_location).all_types_with_imports(import_types);
 
         let (mut ctx, hir) = Self::from_ast_without_validation(&types, cfg, &attr_validator)?;

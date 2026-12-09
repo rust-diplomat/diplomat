@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// A type declared inside a Diplomat-annotated module.
-#[derive(Clone, Serialize, Debug, Hash, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, Debug, Hash, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CustomType {
     /// A non-opaque struct whose fields will be visible across the FFI boundary.
@@ -92,7 +92,7 @@ impl CustomType {
 
 /// A symbol declared in a module, which can either be a pointer to another path,
 /// or a custom type defined directly inside that module
-#[derive(Clone, Serialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 #[non_exhaustive]
 pub enum ModSymbol {
     /// A symbol that is a pointer to another path.
