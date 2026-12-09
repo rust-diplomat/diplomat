@@ -3586,9 +3586,11 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         let mut delegate_args = Vec::new();
         let mut params = Vec::new();
         let mut takes_span = false;
+        let mut takes_owned_opaque = false;
         let mut uses_utf8_span = false;
         for (index, param) in callback.params.iter().enumerate() {
             let name = format!("arg{index}");
+            let mut setup = None;
             let (delegate_arg, raw_decl, managed_expr) = match &param.ty {
                 hir::Type::Primitive(p) => {
                     let primitive = self.lower_primitive(p)?;
@@ -3700,6 +3702,21 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                     takes_span = true;
                     (delegate_arg, format!("{raw} {name}"), managed_expr)
                 }
+                hir::Type::Opaque(path) if path.is_owned() => {
+                    let ty = self.opaque_name(path);
+                    let managed = format!("managedArg{index}");
+                    let delegate_arg = if path.is_optional() {
+                        setup = Some(format!(
+                            "{ty}? {managed} = {name} == null ? null : new {ty}({name});"
+                        ));
+                        format!("{ty}?")
+                    } else {
+                        setup = Some(format!("{ty} {managed} = new {ty}({name});"));
+                        ty.clone()
+                    };
+                    takes_owned_opaque = true;
+                    (delegate_arg, format!("Raw.{ty}* {name}"), managed)
+                }
                 other => {
                     self.errors.push_error(format!(
                         "[.NET backend] callback `{arg_name}` takes a parameter type that is \
@@ -3712,6 +3729,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             params.push(DotnetCallbackParam {
                 raw_decl,
                 managed_expr,
+                setup,
             });
         }
 
@@ -3780,7 +3798,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                 namespace: self.namespace.to_string(),
                 name: callback_name.clone(),
                 delegate_type: qualified_delegate_type,
-                needs_unsafe: takes_span,
+                needs_unsafe: takes_span || takes_owned_opaque,
                 uses_utf8_span,
                 ok,
                 raw_result_type,

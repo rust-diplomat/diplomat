@@ -264,10 +264,14 @@ A managed exception cannot unwind across an `extern "C"` boundary into Rust, so:
   (`net48`), CLR-reinjected `ThreadAbortException` cannot be suppressed by a normal `catch` block.
 
 A callback can take primitives, enums, structs, strings (`&str`, `&DiplomatUnvalidatedUtf8`,
-`&DiplomatUnvalidatedUtf16`), and immutable primitive slices (`&[u8]`, `&[u16]`, `&[u32]`).
-The `Ok` type of the callback's `Result` can be `()`, a primitive, an enum, or a non-zero-sized
-struct. Opaques, `Option`, and other shapes are rejected during generation, so disable them with
+`&DiplomatUnvalidatedUtf16`), immutable primitive slices (`&[u8]`, `&[u16]`, `&[u32]`), and
+owned opaques (`Box<T>`, `Option<Box<T>>`). The `Ok` type of the callback's `Result` can be `()`,
+a primitive, an enum, or a non-zero-sized struct. Borrowed opaques (`&T`, `&mut T`), `Option`
+of anything else, and other shapes are rejected during generation, so disable them with
 `#[diplomat::attr(dotnet, disable)]`.
+
+A `Box<T>` parameter arrives as the ordinary wrapper `T`, and the callback owns it, exactly as
+if a method had returned it: keep it for as long as you like. `Option<Box<T>>` arrives as `T?`.
 
 A string or slice parameter arrives as a zero-copy `ref struct` view over memory Rust owns:
 `DiplomatUtf8Span` for validated UTF-8 `&str` (exposing raw `.Bytes` and explicit `.ToString()`

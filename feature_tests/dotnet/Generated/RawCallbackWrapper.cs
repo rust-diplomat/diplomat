@@ -44,6 +44,9 @@ internal partial struct CallbackWrapper
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_clear_stale_exception_on_retry", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidFFIError TestClearStaleExceptionOnRetry(DiplomatCallback cb);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_owned_opaque_cb", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidFFIError TestOwnedOpaqueCb([MarshalAs(UnmanagedType.U1)] bool giveSecond, DiplomatCallback cb);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackWrapper_test_opaque_buf_cb", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidFFIError TestOpaqueBufCb(CallbackSliceBuf* buf, DiplomatCallback f);
 

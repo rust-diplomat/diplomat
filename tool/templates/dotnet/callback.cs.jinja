@@ -48,6 +48,9 @@ internal static {% if needs_unsafe %}unsafe {% endif %}class {{ name }}
         try
         {
             box.ClearUnhandledException();
+            {%- for line in setup_lines() %}
+            {{ line }}
+            {%- endfor %}
             {%- for line in call_lines() %}
             {{ line }}
             {%- endfor %}

@@ -20,7 +20,7 @@ pub(crate) struct DotnetCallback {
     pub(crate) name: String,
     /// The delegate the caller passes, such as `Func<int, int>` or `Action`.
     pub(super) delegate_type: String,
-    /// True when the trampoline wraps a raw pointer in a span.
+    /// True when the trampoline handles a raw pointer.
     pub(super) needs_unsafe: bool,
     /// True when any parameter uses `DiplomatUtf8Span` (validated `&str`),
     /// gating emission of `DiplomatUtf8Span.cs`.
@@ -45,6 +45,9 @@ pub(crate) struct DotnetCallbackParam {
     pub(super) raw_decl: String,
     /// The same value as the delegate takes it: `arg0`, `Point.FromFFI(arg1)`.
     pub(super) managed_expr: String,
+    /// Runs before every delegate argument is built, so Rust's `Box<T>` already
+    /// has an owner if building another argument throws.
+    pub(super) setup: Option<String>,
 }
 
 #[derive(Clone)]
@@ -96,6 +99,13 @@ impl DotnetCallback {
         self.params
             .iter()
             .map(|param| format!(", {}", param.raw_decl))
+            .collect()
+    }
+
+    fn setup_lines(&self) -> Vec<&str> {
+        self.params
+            .iter()
+            .filter_map(|param| param.setup.as_deref())
             .collect()
     }
 

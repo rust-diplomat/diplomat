@@ -199,6 +199,47 @@ public class CallbackTests
         Assert.Equal((nuint)0, buf.Len());
     }
 
+    // The callback owns what Rust hands it: the wrappers still work after the
+    // call has returned, which a borrow tied to the call would not allow.
+    [Fact]
+    public void Callback_OwnsBoxedOpaqueArguments()
+    {
+        Opaque? first = null;
+        Opaque? second = null;
+        CallbackWrapper.TestOwnedOpaqueCb(true, (a, b) =>
+        {
+            first = a;
+            second = b;
+        });
+
+        Assert.Equal("\"first\"", first!.GetDebugStr());
+        Assert.Equal("\"second\"", second!.GetDebugStr());
+    }
+
+    [Fact]
+    public void Callback_ReceivesNullForAbsentBoxedOpaque()
+    {
+        bool called = false;
+        CallbackWrapper.TestOwnedOpaqueCb(false, (a, b) =>
+        {
+            Assert.Equal("\"first\"", a.GetDebugStr());
+            Assert.Null(b);
+            called = true;
+        });
+
+        Assert.True(called);
+    }
+
+    [Fact]
+    public void Callback_ThatThrowsAfterTakingBoxedOpaque_ReportsTheError()
+    {
+        FFIErrorException ex = Assert.Throws<FFIErrorException>(() =>
+            CallbackWrapper.TestOwnedOpaqueCb(true, (a, b) => throw new InvalidOperationException("boom")));
+
+        Assert.Equal(FFIError.Ffi, ex.Inner);
+        Assert.IsType<InvalidOperationException>(ex.InnerException);
+    }
+
     [Fact]
     public void Callback_ReceivesAllSliceAndStringTypes_IncludingEmpty()
     {
