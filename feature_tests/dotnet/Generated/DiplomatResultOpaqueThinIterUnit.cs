@@ -19,4 +19,15 @@ internal partial struct DiplomatResultOpaqueThinIterUnit
 
     public DiplomatBool IsOk;
     public unsafe OpaqueThinIter* Ok => IsOk ? _inner.ok : throw new InvalidOperationException("Result does not contain Ok value");
+
+    internal static unsafe DiplomatResultOpaqueThinIterUnit FromOk(OpaqueThinIter* ok) => new DiplomatResultOpaqueThinIterUnit
+    {
+        _inner = new InnerUnion { ok = ok },
+        IsOk = true,
+    };
+
+    internal static DiplomatResultOpaqueThinIterUnit FromErr() => new DiplomatResultOpaqueThinIterUnit
+    {
+        IsOk = false,
+    };
 }

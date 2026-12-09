@@ -19,4 +19,15 @@ internal partial struct DiplomatResultFixedDecimalFormatterUnit
 
     public DiplomatBool IsOk;
     public unsafe FixedDecimalFormatter* Ok => IsOk ? _inner.ok : throw new InvalidOperationException("Result does not contain Ok value");
+
+    internal static unsafe DiplomatResultFixedDecimalFormatterUnit FromOk(FixedDecimalFormatter* ok) => new DiplomatResultFixedDecimalFormatterUnit
+    {
+        _inner = new InnerUnion { ok = ok },
+        IsOk = true,
+    };
+
+    internal static DiplomatResultFixedDecimalFormatterUnit FromErr() => new DiplomatResultFixedDecimalFormatterUnit
+    {
+        IsOk = false,
+    };
 }

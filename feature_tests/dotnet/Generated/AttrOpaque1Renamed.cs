@@ -121,6 +121,33 @@ public partial class AttrOpaque1Renamed: IDisposable
         }
     }
 
+    public static void TestNamespacedCallback(Action t)
+    {
+        unsafe
+        {
+            if (t == null) throw new ArgumentNullException(nameof(t));
+            DiplomatCallback _tCallback = default;
+            try
+            {
+                _tCallback = Callback_namespace_AttrOpaque1_test_namespaced_callback__t.Create(t);
+            }
+            catch
+            {
+                _tCallback.Free();
+                throw;
+            }
+            try
+            {
+                Raw.AttrOpaque1Renamed.TestNamespacedCallback(_tCallback);
+            }
+            catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+            {
+                _tCallback.Free();
+                throw;
+            }
+        }
+    }
+
     public static int MacTest()
     {
         unsafe

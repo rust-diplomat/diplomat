@@ -12,10 +12,7 @@ namespace {{ namespace }}.Diplomat;
 internal static {% if needs_unsafe %}unsafe {% endif %}class {{ name }}
 {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    {%- if returns_bool() %}
-    [return: MarshalAs(UnmanagedType.U1)]
-    {%- endif %}
-    private delegate {{ raw_return_type() }} Run(IntPtr data{{ raw_params() }});
+    private delegate Raw.{{ raw_result_type }} Run(IntPtr data{{ raw_params() }});
 
     // Rust calls through this pointer for as long as it holds a callback, so
     // the delegate behind it has to stay alive for the whole process.
@@ -27,22 +24,60 @@ internal static {% if needs_unsafe %}unsafe {% endif %}class {{ name }}
         return DiplomatCallback.Create(callback, s_runPointer);
     }
 
+    internal static DiplomatCallback Create(DiplomatCallbackBox box)
+    {
+        return DiplomatCallback.Create(box, s_runPointer);
+    }
+
 #if __IOS__
     [MonoPInvokeCallback(typeof(Run))]
 #endif
-    {%- if returns_bool() %}
-    [return: MarshalAs(UnmanagedType.U1)]
-    {%- endif %}
-    private static {{ raw_return_type() }} Invoke(IntPtr data{{ raw_params() }})
+    private static Raw.{{ raw_result_type }} Invoke(IntPtr data{{ raw_params() }})
     {
+        DiplomatCallbackBox box;
         try
         {
-            {{ call_statement() }}
+            box = (DiplomatCallbackBox)(GCHandle.FromIntPtr(data).Target
+                ?? throw new InvalidOperationException("Rust callback handle target is null."));
         }
         catch (Exception exception)
         {
-            DiplomatCallback.FailFast(exception);
+            Environment.FailFast("Failed to resolve a Rust callback handle.", exception);
             throw;
+        }
+        try
+        {
+            box.ClearUnhandledException();
+            {%- for line in call_lines() %}
+            {{ line }}
+            {%- endfor %}
+        }
+        catch ({{ exception_name }} exception)
+        {
+            if (!({{ error_enum_valid_expr("exception.Inner") }}))
+            {
+                try
+                {
+                    box.RecordUnhandledException(new ArgumentOutOfRangeException(
+                        nameof(exception.Inner),
+                        exception.Inner,
+                        "Invalid {{ error_enum_type }} enum value."));
+                }
+                catch
+                {
+                }
+                return Raw.{{ raw_result_type }}.FromErr({{ error_enum_type }}.{{ ffi_error_variant }});
+            }
+            if (exception.Inner == {{ error_enum_type }}.{{ ffi_error_variant }} && exception.InnerException != null)
+            {
+                box.RecordUnhandledException(exception.InnerException);
+            }
+            return Raw.{{ raw_result_type }}.FromErr(exception.Inner);
+        }
+        catch (Exception exception)
+        {
+            box.RecordUnhandledException(exception);
+            return Raw.{{ raw_result_type }}.FromErr({{ error_enum_type }}.{{ ffi_error_variant }});
         }
     }
 }

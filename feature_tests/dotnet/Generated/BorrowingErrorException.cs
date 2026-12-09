@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 
 namespace Somelib;
@@ -11,8 +12,13 @@ public class BorrowingErrorException : Exception
 {
     public BorrowingError Inner { get; }
 
-    public BorrowingErrorException(BorrowingError inner) : base(
-        $"BorrowingError: {inner}"
+    public BorrowingErrorException(BorrowingError inner) : this(inner, null)
+    {
+    }
+
+    public BorrowingErrorException(BorrowingError inner, Exception? innerException) : base(
+        $"BorrowingError: {inner}",
+        innerException
     )
     {
         Inner = inner;

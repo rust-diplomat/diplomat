@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 
 namespace Somelib;
@@ -11,8 +12,13 @@ public class SliceParseErrorException : Exception
 {
     public SliceParseError Inner { get; }
 
-    public SliceParseErrorException(SliceParseError inner) : base(
-        $"SliceParseError: {inner}"
+    public SliceParseErrorException(SliceParseError inner) : this(inner, null)
+    {
+    }
+
+    public SliceParseErrorException(SliceParseError inner, Exception? innerException) : base(
+        $"SliceParseError: {inner}",
+        innerException
     )
     {
         Inner = inner;

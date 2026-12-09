@@ -13,7 +13,7 @@ internal partial struct SpanCallbackHolder
     internal static unsafe extern SpanCallbackHolder* New(DiplomatCallback func);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "SpanCallbackHolder_call", CallingConvention = CallingConvention.Cdecl)]
-    internal static unsafe extern nuint Call(SpanCallbackHolder* handle, CallbackSliceBuf* buf);
+    internal static unsafe extern DiplomatResultNUIntFFIError Call(SpanCallbackHolder* handle, CallbackSliceBuf* buf);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "SpanCallbackHolder_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(SpanCallbackHolder* handle);

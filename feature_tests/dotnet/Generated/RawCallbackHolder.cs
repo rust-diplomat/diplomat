@@ -9,8 +9,8 @@ namespace Somelib.Raw;
 internal partial struct CallbackHolder
 {
 
-    [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackHolder_new", CallingConvention = CallingConvention.Cdecl)]
-    internal static unsafe extern CallbackHolder* New(DiplomatCallback func);
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackHolder_new_fallible", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern CallbackHolder* NewFallible(DiplomatCallback func);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "CallbackHolder_call", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern int Call(CallbackHolder* handle, int a);

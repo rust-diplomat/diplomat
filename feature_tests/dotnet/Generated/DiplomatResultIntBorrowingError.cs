@@ -21,4 +21,16 @@ internal partial struct DiplomatResultIntBorrowingError
     public DiplomatBool IsOk;
     public int Ok => IsOk ? _inner.ok : throw new InvalidOperationException("Result does not contain Ok value");
     public unsafe BorrowingError* Err => !IsOk ? _inner.err : throw new InvalidOperationException("Result does not contain Err value");
+
+    internal static DiplomatResultIntBorrowingError FromOk(int ok) => new DiplomatResultIntBorrowingError
+    {
+        _inner = new InnerUnion { ok = ok },
+        IsOk = true,
+    };
+
+    internal static unsafe DiplomatResultIntBorrowingError FromErr(BorrowingError* err) => new DiplomatResultIntBorrowingError
+    {
+        _inner = new InnerUnion { err = err },
+        IsOk = false,
+    };
 }

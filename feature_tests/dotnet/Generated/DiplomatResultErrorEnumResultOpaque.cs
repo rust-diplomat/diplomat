@@ -21,4 +21,16 @@ internal partial struct DiplomatResultErrorEnumResultOpaque
     public DiplomatBool IsOk;
     public ErrorEnum Ok => IsOk ? _inner.ok : throw new InvalidOperationException("Result does not contain Ok value");
     public unsafe ResultOpaque* Err => !IsOk ? _inner.err : throw new InvalidOperationException("Result does not contain Err value");
+
+    internal static DiplomatResultErrorEnumResultOpaque FromOk(ErrorEnum ok) => new DiplomatResultErrorEnumResultOpaque
+    {
+        _inner = new InnerUnion { ok = ok },
+        IsOk = true,
+    };
+
+    internal static unsafe DiplomatResultErrorEnumResultOpaque FromErr(ResultOpaque* err) => new DiplomatResultErrorEnumResultOpaque
+    {
+        _inner = new InnerUnion { err = err },
+        IsOk = false,
+    };
 }

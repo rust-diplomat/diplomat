@@ -37,4 +37,20 @@ internal partial struct {{ result_struct_name }}
     {%- if error.has_payload() %}
     public {% if error.is_opaque() %}unsafe {% endif %}{{ error.raw() }} Err => !IsOk ? {{ error.read_union_field("_inner.err") }} : throw new InvalidOperationException("Result does not contain Err value");
     {%- endif %}
+
+    internal static {% if ok_result.is_opaque() %}unsafe {% endif %}{{ result_struct_name }} FromOk({% if !ok_result.is_void() %}{{ ok_result.raw() }} ok{% endif %}) => new {{ result_struct_name }}
+    {
+        {%- if !ok_result.is_void() %}
+        _inner = new InnerUnion { ok = {{ ok_result.write_union_field("ok") }} },
+        {%- endif %}
+        IsOk = true,
+    };
+
+    internal static {% if error.is_opaque() %}unsafe {% endif %}{{ result_struct_name }} FromErr({% if error.has_payload() %}{{ error.raw() }} err{% endif %}) => new {{ result_struct_name }}
+    {
+        {%- if error.has_payload() %}
+        _inner = new InnerUnion { err = {{ error.write_union_field("err") }} },
+        {%- endif %}
+        IsOk = false,
+    };
 }

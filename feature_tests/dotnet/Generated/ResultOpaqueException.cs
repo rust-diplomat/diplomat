@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 
 namespace Somelib;
@@ -11,8 +12,13 @@ public class ResultOpaqueException : Exception
 {
     public ResultOpaque Inner { get; }
 
-    public ResultOpaqueException(ResultOpaque inner) : base(
-        $"ResultOpaque: {inner}"
+    public ResultOpaqueException(ResultOpaque inner) : this(inner, null)
+    {
+    }
+
+    public ResultOpaqueException(ResultOpaque inner, Exception? innerException) : base(
+        $"ResultOpaque: {inner}",
+        innerException
     )
     {
         Inner = inner;

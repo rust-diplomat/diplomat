@@ -35,7 +35,7 @@ use crate::dotnet::r#gen::fillable::{
 
 use super::accessor::{AccessorInfo, AccessorKind, AccessorMarshal, AccessorValue};
 use super::{
-    callback::{CallbackValue, DotnetCallback, DotnetCallbackParam},
+    callback::{CallbackEnumFieldCheck, CallbackValue, DotnetCallback, DotnetCallbackParam},
     DotnetPrimitives, ItemGenContext,
 };
 
@@ -62,7 +62,7 @@ pub(crate) fn dependencies_array_expr(sources: &[String]) -> String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RawExpr {
+enum RawExprKind {
     Result,
     ResultOk,
     ResultErr,
@@ -70,16 +70,47 @@ pub(crate) enum RawExpr {
     ResultOkValue,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RawExpr {
+    local: String,
+    kind: RawExprKind,
+}
+
 impl RawExpr {
-    fn option_value(self) -> Self {
-        match self {
-            Self::Result => Self::ResultValue,
-            Self::ResultOk => Self::ResultOkValue,
-            other => panic!("{other} cannot be read as an option value"),
+    fn local(local: impl Into<String>) -> Self {
+        Self {
+            local: local.into(),
+            kind: RawExprKind::Result,
         }
     }
 
-    fn is_some_expr(self) -> String {
+    fn local_ok(local: impl Into<String>) -> Self {
+        Self {
+            local: local.into(),
+            kind: RawExprKind::ResultOk,
+        }
+    }
+
+    fn local_err(local: impl Into<String>) -> Self {
+        Self {
+            local: local.into(),
+            kind: RawExprKind::ResultErr,
+        }
+    }
+
+    fn option_value(self) -> Self {
+        let kind = match self.kind {
+            RawExprKind::Result => RawExprKind::ResultValue,
+            RawExprKind::ResultOk => RawExprKind::ResultOkValue,
+            _ => panic!("{self} cannot be read as an option value"),
+        };
+        Self {
+            local: self.local,
+            kind,
+        }
+    }
+
+    fn is_some_expr(&self) -> String {
         format!("{self}.IsSome")
     }
 }
@@ -88,27 +119,33 @@ impl TryFrom<&str> for RawExpr {
     type Error = RawExprParseError;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        match value {
-            "result" => Ok(Self::Result),
-            "result.Ok" => Ok(Self::ResultOk),
-            "result.Err" => Ok(Self::ResultErr),
-            "result.Value" => Ok(Self::ResultValue),
-            "result.Ok.Value" => Ok(Self::ResultOkValue),
-            _ => Err(RawExprParseError {
-                value: value.to_string(),
-            }),
-        }
+        let (local, kind) = match value {
+            "result" => ("result", RawExprKind::Result),
+            "result.Ok" => ("result", RawExprKind::ResultOk),
+            "result.Err" => ("result", RawExprKind::ResultErr),
+            "result.Value" => ("result", RawExprKind::ResultValue),
+            "result.Ok.Value" => ("result", RawExprKind::ResultOkValue),
+            _ => {
+                return Err(RawExprParseError {
+                    value: value.to_string(),
+                })
+            }
+        };
+        Ok(Self {
+            local: local.to_string(),
+            kind,
+        })
     }
 }
 
 impl Display for RawExpr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Result => write!(f, "result"),
-            Self::ResultOk => write!(f, "result.Ok"),
-            Self::ResultErr => write!(f, "result.Err"),
-            Self::ResultValue => write!(f, "result.Value"),
-            Self::ResultOkValue => write!(f, "result.Ok.Value"),
+        match self.kind {
+            RawExprKind::Result => write!(f, "{}", self.local),
+            RawExprKind::ResultOk => write!(f, "{}.Ok", self.local),
+            RawExprKind::ResultErr => write!(f, "{}.Err", self.local),
+            RawExprKind::ResultValue => write!(f, "{}.Value", self.local),
+            RawExprKind::ResultOkValue => write!(f, "{}.Ok.Value", self.local),
         }
     }
 }
@@ -411,6 +448,14 @@ impl DotnetReturnType {
         }
     }
 
+    pub(super) fn write_union_field(&self, expr: &str) -> String {
+        if self.is_bool() {
+            format!("{expr} ? (byte)1 : (byte)0")
+        } else {
+            expr.to_string()
+        }
+    }
+
     /// PascalCase token for embedding in generated *type names* (result /
     /// option helper structs). Distinct from [`Display`], which renders the
     /// C# type and spells `Unit` / `Write` as the lowercase keyword `void` —
@@ -603,6 +648,25 @@ struct InputLowering {
     /// `Some` for a `ReadOnlyMemory` param the output borrows — pin statements
     /// and the keep-alive edge both derive from it.
     borrowed_slice_pin: Option<SlicePin>,
+
+    /// `Some` for a callback parameter. Carries the names needed to build a
+    /// `DiplomatCallbackBox` (when the method can propagate an `ffi_error`
+    /// back to C#) and a rollback guard when a method takes multiple callbacks.
+    callback_binding: Option<CallbackParam>,
+}
+
+#[derive(Debug, Clone)]
+struct CallbackParam {
+    local_name: String,
+    box_base: String,
+    arg_name: String,
+    callback_name: String,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct CallbackBinding {
+    pub(super) local_name: String,
+    pub(super) create_expr: String,
 }
 
 #[derive(Debug, Clone)]
@@ -746,6 +810,22 @@ pub(super) struct DotnetInputs {
     pub(super) keep_alive_targets: Vec<String>,
     /// Pinned borrowed-slice params, in declaration order.
     pub(super) borrowed_slice_pins: Vec<SlicePin>,
+    /// `DiplomatCallbackBox` declarations for methods that can propagate a
+    /// callback's unexpected exception back through an `ffi_error` return.
+    pub(super) callback_box_statements: Vec<String>,
+    /// Local names of those boxes, in parameter order.
+    pub(super) callback_box_locals: Vec<String>,
+    /// Guarded callback bindings (populated for every callback parameter).
+    pub(super) callback_bindings: Vec<CallbackBinding>,
+    /// Local variable name for capturing the raw call return value (`result`,
+    /// or `result2` if a parameter is already named `result`).
+    pub(super) result_local: String,
+}
+
+impl DotnetInputs {
+    pub(super) fn has_callbacks(&self) -> bool {
+        !self.callback_bindings.is_empty()
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -908,13 +988,16 @@ impl MethodInfo<'_> {
         self.static_kw.is_empty()
     }
 
+    pub(super) fn has_finally_cleanup(&self) -> bool {
+        !self.inputs.borrow_statements.is_empty() || !self.inputs.callback_box_locals.is_empty()
+    }
+
     /// Base indent for the method body — every body line in
     /// `method_body.cs.jinja` is prefixed with this. The canonical
     /// position inside `unsafe { ... }` inside a class method is
-    /// 12 spaces; the pin `try { ... }` wrap (pinned slice params) and the
-    /// `fixed (...) { ... }` wrap (string / temporary slice params) each
-    /// add 4 so the body reads as nested rather than flush with the
-    /// wrapping line.
+    /// 12 spaces; the outer `try / finally`, pin `try { ... }`, and
+    /// `fixed (...) { ... }` wraps each add 4 spaces so the body reads as
+    /// nested rather than flush with the wrapping line.
     ///
     /// `extra` is the caller's own nesting, as literal spaces: empty inside a
     /// method, one level inside a property accessor, which sits a block deeper.
@@ -927,7 +1010,7 @@ impl MethodInfo<'_> {
             (false, false) => 20,
             _ => 16,
         };
-        if !self.inputs.borrow_statements.is_empty() {
+        if self.has_finally_cleanup() {
             base += 4;
         }
         format!("{extra}{}", " ".repeat(base))
@@ -941,18 +1024,14 @@ impl MethodInfo<'_> {
         } else {
             16
         };
-        if !self.inputs.borrow_statements.is_empty() {
+        if self.has_finally_cleanup() {
             base += 4;
         }
         format!("{extra}{}", " ".repeat(base))
     }
 
     pub(super) fn borrow_body_indent(&self, extra: &str) -> String {
-        let base = if self.inputs.borrow_statements.is_empty() {
-            12
-        } else {
-            16
-        };
+        let base = if self.has_finally_cleanup() { 16 } else { 12 };
         format!("{extra}{}", " ".repeat(base))
     }
 
@@ -1119,6 +1198,31 @@ impl MethodInfo<'_> {
             )
     }
 
+    pub(super) fn raw_result_type_decl(&self) -> String {
+        if let Some(err) = &self.error_info {
+            return format!("Raw.{}", err.raw_return_type);
+        }
+        if let Some(opt) = self
+            .option_info
+            .as_ref()
+            .and_then(|o| o.raw_option_type.as_ref())
+        {
+            return format!("Raw.{opt}");
+        }
+        match &self.return_type {
+            DotnetReturnType::Primitive(_)
+            | DotnetReturnType::Enum(_)
+            | DotnetReturnType::OwnedByteSlice
+            | DotnetReturnType::BorrowedSpan(_) => self.return_type.raw(),
+            DotnetReturnType::Opaque(_) | DotnetReturnType::Struct(_) => {
+                format!("Raw.{}", self.return_type.raw())
+            }
+            DotnetReturnType::Unit | DotnetReturnType::Write => {
+                unreachable!("raw_result_type_decl called on a void method")
+            }
+        }
+    }
+
     pub(super) fn success_result_declaration(&self, owner_name: &str) -> String {
         let raw_call = self.raw_call_expr(owner_name);
         let uses_tagged_option = self
@@ -1137,10 +1241,22 @@ impl MethodInfo<'_> {
             || self.return_type.is_owned_byte_slice()
             || matches!(self.return_type, DotnetReturnType::BorrowedSpan(_))
         {
-            format!("var result = {raw_call};")
+            format!("var {} = {raw_call};", self.inputs.result_local)
         } else {
-            format!("Raw.{} result = {raw_call};", self.return_type.raw())
+            format!(
+                "Raw.{} {} = {raw_call};",
+                self.return_type.raw(),
+                self.inputs.result_local
+            )
         }
+    }
+
+    pub(super) fn result_ok_return_statement(&self) -> String {
+        self.success_return_statement(RawExpr::local_ok(&self.inputs.result_local))
+    }
+
+    pub(super) fn result_return_statement(&self) -> String {
+        self.success_return_statement(RawExpr::local(&self.inputs.result_local))
     }
 
     /// Full public return statement for a raw success expression. This keeps
@@ -1192,7 +1308,23 @@ impl MethodInfo<'_> {
             .error_info
             .as_ref()
             .expect("error_throw_statement called on a non-fallible method");
-        info.throw_statement_with_edges("result.Err", &self.error_keep_alive_sources)
+        let callback_exception_expr = if self.inputs.callback_box_locals.is_empty() {
+            None
+        } else {
+            Some(
+                self.inputs
+                    .callback_box_locals
+                    .iter()
+                    .map(|name| format!("{name}.TakeUnhandledException()"))
+                    .collect::<Vec<_>>()
+                    .join(" ?? "),
+            )
+        };
+        info.throw_statement_with_edges(
+            RawExpr::local_err(&self.inputs.result_local),
+            &self.error_keep_alive_sources,
+            callback_exception_expr.as_deref(),
+        )
     }
 }
 
@@ -1301,7 +1433,11 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             .collect();
         let stored_inputs = self.stored_borrow_inputs(method, &param_names);
 
-        let mut inputs = self.lower_inputs(method_context, param_borrows)?;
+        let capture_callback_exceptions = error_info
+            .as_ref()
+            .is_some_and(|info| info.error.ffi_error_variant().is_some());
+        let mut inputs =
+            self.lower_inputs(method_context, param_borrows, capture_callback_exceptions)?;
 
         // A null result would return before any wrapper is built, leaving the
         // pinned buffer with no owner to unpin it.
@@ -2505,6 +2641,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         &self,
         method_context: StructMethodContext<'tcx>,
         param_borrows: Vec<(ParamNames, ParamBorrowInfo<'tcx>)>,
+        capture_callback_exceptions: bool,
     ) -> Option<DotnetInputs> {
         let method = method_context.method();
         let mut used_local_names = param_borrows
@@ -2538,10 +2675,13 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         let mut setter_value = None;
         let mut keep_alive_targets = Vec::new();
         let mut borrowed_slice_pins = Vec::new();
+        let mut callback_box_statements = Vec::new();
+        let mut callback_box_locals = Vec::new();
+        let mut callback_bindings = Vec::new();
 
         if let Some(s) = &self_lowering {
             raw_params.push(s.raw_param.as_str());
-            call_args.push(s.raw_call_arg.as_str());
+            call_args.push(s.raw_call_arg.clone());
             if let Some(target) = &s.keep_alive_target {
                 keep_alive_targets.push(target.clone());
             }
@@ -2561,7 +2701,29 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         for p in &param_lowerings {
             raw_params.push(p.raw_param.as_str());
             idiomatic_params.push(p.idiomatic_param.as_str());
-            call_args.push(p.raw_call_arg.as_str());
+            if let Some(binding) = &p.callback_binding {
+                let create_expr = if capture_callback_exceptions {
+                    let box_local = Self::unique_local_name(
+                        &mut used_local_names,
+                        format!("{}Box", binding.box_base),
+                    );
+                    callback_box_statements.push(format!(
+                        "DiplomatCallbackBox {box_local} = new DiplomatCallbackBox({}, captureException: true);",
+                        binding.arg_name
+                    ));
+                    callback_box_locals.push(box_local.clone());
+                    format!("{}.Create({box_local})", binding.callback_name)
+                } else {
+                    format!("{}.Create({})", binding.callback_name, binding.arg_name)
+                };
+                call_args.push(binding.local_name.clone());
+                callback_bindings.push(CallbackBinding {
+                    local_name: binding.local_name.clone(),
+                    create_expr,
+                });
+            } else {
+                call_args.push(p.raw_call_arg.clone());
+            }
             // HIR guarantees a setter takes exactly one parameter, so the first
             // one is the value being assigned.
             if method_context.is_setter() && setter_value.is_none() {
@@ -2607,6 +2769,8 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             }
         }
 
+        let result_local = Self::unique_local_name(&mut used_local_names, "result".to_string());
+
         Some(DotnetInputs {
             raw_params: raw_params.join(", "),
             idiomatic_params: idiomatic_params.join(", "),
@@ -2622,6 +2786,10 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             setter_value,
             keep_alive_targets,
             borrowed_slice_pins,
+            callback_box_statements,
+            callback_box_locals,
+            callback_bindings,
+            result_local,
         })
     }
 
@@ -2890,7 +3058,9 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                     return None;
                 }
             },
-            hir::Type::Callback(callback) => self.lower_callback_input(input_context, callback)?,
+            hir::Type::Callback(callback) => {
+                self.lower_callback_input(input_context, callback, used_local_names)?
+            }
             hir::Type::Enum(enum_path) => {
                 // Enums cross the FFI boundary by value as their underlying
                 // integer discriminant. The raw extern and the idiomatic
@@ -3032,6 +3202,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                                 callback_delegate: None,
                                 keep_alive_target: None,
                                 borrowed_slice_pin: None,
+                                callback_binding: None,
                             }
                         }
                         hir::StringEncoding::UnvalidatedUtf16 => {
@@ -3231,30 +3402,123 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         Some(l)
     }
 
+    pub(super) fn enum_valid_variants(
+        &self,
+        enum_path: &hir::EnumPath,
+        context_desc: &str,
+    ) -> Option<(String, Vec<String>)> {
+        let def = enum_path.resolve(self.tcx);
+        if def.attrs.disable {
+            self.errors.push_error(format!(
+                "[.NET backend] {context_desc} references disabled enum `{}`",
+                def.name
+            ));
+            return None;
+        }
+        let enum_name = self.enum_name(enum_path);
+        let variants = def
+            .variants
+            .iter()
+            .map(|v| format!("{enum_name}.{}", self.formatter.fmt_enum_variant(v)))
+            .collect();
+        Some((enum_name, variants))
+    }
+
+    pub(super) fn validate_struct_for_callback(
+        &self,
+        struct_def: &'tcx hir::StructDef,
+        struct_name: &str,
+        context_desc: &str,
+    ) -> Option<Vec<CallbackEnumFieldCheck>> {
+        if struct_def.attrs.disable {
+            self.errors.push_error(format!(
+                "[.NET backend] {context_desc} references disabled struct `{struct_name}`"
+            ));
+            return None;
+        }
+        if struct_def.fields.is_empty() {
+            self.errors.push_error(format!(
+                "[.NET backend] {context_desc} cannot pass zero-sized struct `{struct_name}` by value"
+            ));
+            return None;
+        }
+        let mut enum_checks = Vec::new();
+        for field in &struct_def.fields {
+            match &field.ty {
+                hir::Type::Primitive(p) => {
+                    self.lower_primitive(p)?;
+                }
+                hir::Type::Enum(enum_path) => {
+                    let (enum_name, valid_variants) =
+                        self.enum_valid_variants(enum_path, context_desc)?;
+                    let field_name = self
+                        .formatter
+                        .fmt_field_name(field.name.as_str())
+                        .into_owned();
+                    enum_checks.push(CallbackEnumFieldCheck {
+                        field_name,
+                        enum_name,
+                        valid_variants,
+                    });
+                }
+                other => {
+                    self.errors.push_error(format!(
+                        "[.NET backend] {context_desc} uses struct `{struct_name}` whose field \
+                         `{}` has unsupported type `{other:?}`",
+                        field.name
+                    ));
+                    return None;
+                }
+            }
+        }
+        Some(enum_checks)
+    }
+
     fn lower_callback_value(
         &self,
         ty: &hir::Type<hir::InputOnly>,
         arg_name: &str,
-    ) -> Option<CallbackValue> {
+    ) -> Option<(CallbackValue, DotnetReturnType)> {
         match ty {
-            hir::Type::Primitive(p) => Some(CallbackValue::Primitive(self.lower_primitive(p)?)),
-            hir::Type::Enum(path) => Some(CallbackValue::Enum(self.enum_name(path))),
+            hir::Type::Primitive(p) => {
+                let primitive = self.lower_primitive(p)?;
+                Some((
+                    CallbackValue::Primitive(primitive),
+                    DotnetReturnType::Primitive(primitive),
+                ))
+            }
+            hir::Type::Enum(path) => {
+                let (name, valid_variants) =
+                    self.enum_valid_variants(path, &format!("callback `{arg_name}` return"))?;
+                Some((
+                    CallbackValue::Enum {
+                        name: name.clone(),
+                        valid_variants,
+                    },
+                    DotnetReturnType::Enum(name),
+                ))
+            }
             hir::Type::Struct(path) => {
+                let struct_def = path.resolve(self.tcx);
                 let name = self.struct_name(path);
-                if path.resolve(self.tcx).fields.is_empty() {
-                    self.errors.push_error(format!(
-                        "[.NET backend] callback `{arg_name}` cannot return zero-sized struct \
-                         `{name}` by value"
-                    ));
-                    return None;
-                }
-                Some(CallbackValue::Struct(name))
+                let enum_field_checks = self.validate_struct_for_callback(
+                    struct_def,
+                    &name,
+                    &format!("callback `{arg_name}` return"),
+                )?;
+                Some((
+                    CallbackValue::Struct {
+                        name: name.clone(),
+                        enum_field_checks,
+                    },
+                    DotnetReturnType::Struct(name),
+                ))
             }
             other => {
                 self.errors.push_error(format!(
                     "[.NET backend] callback `{arg_name}` returns a type that is not supported \
-                     yet; a callback can return nothing, a primitive, an enum, or a \
-                     non-zero-sized struct. Found: {other:?}"
+                     yet; a callback can return `Result<T, E>` where `T` is `()`, a primitive, an \
+                     enum, or a non-zero-sized struct. Found: {other:?}"
                 ));
                 None
             }
@@ -3265,24 +3529,59 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         &self,
         input_context: MethodInputContext<'tcx>,
         callback: &hir::Callback,
+        used_local_names: &mut BTreeSet<String>,
     ) -> Option<InputLowering> {
         let arg_name = input_context.local_name();
         let raw_name = input_context.raw_name();
 
-        let ok = match &*callback.output {
-            hir::ReturnType::Infallible(hir::SuccessType::Unit) => None,
-            hir::ReturnType::Infallible(hir::SuccessType::OutType(ty)) => {
-                Some(self.lower_callback_value(ty, arg_name)?)
+        let (ok, ok_ret_ty, err_enum_path) = match &*callback.output {
+            hir::ReturnType::Fallible(ok_ty, Some(hir::Type::Enum(err_enum))) => {
+                let (ok, ok_ret_ty) = match ok_ty {
+                    hir::SuccessType::Unit => (None, DotnetReturnType::Unit),
+                    hir::SuccessType::OutType(ty) => {
+                        let (value, ret_ty) = self.lower_callback_value(ty, arg_name)?;
+                        (Some(value), ret_ty)
+                    }
+                    other => {
+                        self.errors.push_error(format!(
+                            "[.NET backend] callback `{arg_name}` returns an unsupported `Result` \
+                             success type: {other:?}"
+                        ));
+                        return None;
+                    }
+                };
+                (ok, ok_ret_ty, err_enum)
             }
             other => {
                 self.errors.push_error(format!(
-                    "[.NET backend] callback `{arg_name}` returns a type that is not supported \
-                     yet; a callback can return nothing, a primitive, an enum, or a \
-                     non-zero-sized struct. Found: {other:?}"
+                    "[.NET backend] callback `{arg_name}` must return `Result<T, E>` where `E` is \
+                     an enum with a `#[diplomat::attr(*, ffi_error)]` variant. Found: {other:?}"
                 ));
                 return None;
             }
         };
+
+        let (_, error_enum_valid_variants) =
+            self.enum_valid_variants(err_enum_path, &format!("callback `{arg_name}` error"))?;
+        let error_type = DotnetErrorType::enum_error(err_enum_path, self);
+        let Some((error_enum_type, ffi_error_variant)) = error_type
+            .ffi_error_variant()
+            .map(|(e, v)| (e.to_string(), v.to_string()))
+        else {
+            self.errors.push_error(format!(
+                "[.NET backend] callback `{arg_name}` error enum `{error_type}` must mark one \
+                 variant with `#[diplomat::attr(*, ffi_error)]`"
+            ));
+            return None;
+        };
+        let exception_name = error_type.exception_name(self.exception_trim_suffix);
+        let result = DotnetResult::new(
+            self.namespace.to_string(),
+            ok_ret_ty,
+            error_type,
+            exception_name.clone(),
+        );
+        let raw_result_type = result.result_struct_name.to_string();
 
         let mut delegate_args = Vec::new();
         let mut params = Vec::new();
@@ -3301,28 +3600,39 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                     (primitive.to_string(), raw_decl, name)
                 }
                 hir::Type::Enum(path) => {
-                    let ty = self.enum_name(path);
+                    let (ty, _) = self
+                        .enum_valid_variants(path, &format!("callback `{arg_name}` parameter"))?;
                     let raw_decl = format!("{ty} {name}");
                     (ty, raw_decl, name)
                 }
-                hir::Type::Struct(path) => {
-                    let is_zst = match path.resolve(self.tcx) {
-                        hir::ReturnableStructDef::Struct(def) => def.fields.is_empty(),
-                        hir::ReturnableStructDef::OutStruct(def) => def.fields.is_empty(),
-                        _ => false,
-                    };
-                    let ty = self.returnable_struct_name(path)?;
-                    if is_zst {
+                hir::Type::Struct(path) => match path.resolve(self.tcx) {
+                    hir::ReturnableStructDef::Struct(def) => {
+                        let ty = self.returnable_struct_name(path)?;
+                        self.validate_struct_for_callback(
+                            def,
+                            &ty,
+                            &format!("callback `{arg_name}` parameter"),
+                        )?;
+                        let raw_decl = format!("Raw.{ty} {name}");
+                        let managed_expr = format!("{ty}.FromFFI({name})");
+                        (ty, raw_decl, managed_expr)
+                    }
+                    hir::ReturnableStructDef::OutStruct(def) => {
                         self.errors.push_error(format!(
-                            "[.NET backend] callback `{arg_name}` cannot take zero-sized \
-                             struct `{ty}` by value"
+                            "[.NET backend] callback `{arg_name}` takes unsupported out-struct \
+                             parameter `{}`",
+                            def.name
                         ));
                         return None;
                     }
-                    let raw_decl = format!("Raw.{ty} {name}");
-                    let managed_expr = format!("{ty}.FromFFI({name})");
-                    (ty, raw_decl, managed_expr)
-                }
+                    _ => {
+                        self.errors.push_error(format!(
+                            "[.NET backend] callback `{arg_name}` takes unsupported struct \
+                             parameter"
+                        ));
+                        return None;
+                    }
+                },
                 hir::Type::Slice(slice) => {
                     let (delegate_arg, raw, managed_expr) = match slice {
                         hir::Slice::Str(_, hir::StringEncoding::Utf8) => {
@@ -3461,6 +3771,9 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             input_context.method().method_abi_name(),
             input_context.rust_ident()
         );
+        self.result_struct_registry
+            .borrow_mut()
+            .insert(result.key(), result);
         self.callback_struct_registry.borrow_mut().insert(
             callback_name.clone(),
             DotnetCallback {
@@ -3470,18 +3783,31 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                 needs_unsafe: takes_span,
                 uses_utf8_span,
                 ok,
+                raw_result_type,
+                exception_name,
+                error_enum_type,
+                error_enum_valid_variants,
+                ffi_error_variant,
                 params,
             },
         );
 
+        let box_base = input_context.local_base().to_string();
+        let local_name = Self::unique_local_name(used_local_names, format!("{box_base}Callback"));
+
         Some(InputLowering {
             raw_param: format!("DiplomatCallback {raw_name}"),
             idiomatic_param: format!("{delegate_type} {arg_name}"),
-            raw_call_arg: format!("{callback_name}.Create({arg_name})"),
             validation_statement: Some(format!(
                 "if ({arg_name} == null) throw new ArgumentNullException(nameof({arg_name}));"
             )),
             callback_delegate,
+            callback_binding: Some(CallbackParam {
+                local_name,
+                box_base,
+                arg_name: arg_name.to_string(),
+                callback_name,
+            }),
             // No `accessor_value`: a delegate has no property marshal, so a
             // setter taking a callback is refused rather than given one.
             ..Default::default()

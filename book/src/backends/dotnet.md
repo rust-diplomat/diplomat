@@ -227,10 +227,16 @@ parameters aren't supported yet.
 ## Callbacks
 
 An `impl Fn` or `impl FnMut` parameter becomes a delegate: `Action<...>` when the callback
-returns nothing, `Func<..., TResult>` otherwise.
+returns `Result<(), E>`, `Func<..., T>` when it returns `Result<T, E>`.
 
 ```rust
-pub fn new(func: impl Fn(i32) -> i32 + 'static) -> Box<CallbackHolder> { ... }
+pub enum CallbackError {
+    #[diplomat::attr(auto, ffi_error)]
+    Ffi,
+    User,
+}
+
+pub fn new(func: impl Fn(i32) -> Result<i32, CallbackError> + 'static) -> Box<CallbackHolder> { ... }
 pub fn call(&self, a: i32) -> i32 { ... }
 ```
 
@@ -239,11 +245,29 @@ CallbackHolder holder = CallbackHolder.New(v => v + 1);
 int four = holder.Call(3);
 ```
 
+This backend enables `callback_returns_must_be_fallible`: every callback must return
+`Result<T, E>`, where `E` is an enum with one variant marked `#[diplomat::attr(auto, ffi_error)]`.
+A managed exception cannot unwind across an `extern "C"` boundary into Rust, so:
+
+* Returning normally sends `Ok`.
+* Throwing the generated `{E}Exception` with a valid enum variant sends `Err(ex.Inner)` (invalid
+  enum values in `ex.Inner`, or returned in `Ok` enums or struct enum fields, are caught and turned
+  into `Err(E.{FfiVariant})` with an `ArgumentOutOfRangeException`).
+* Throwing any other exception sends `Err(E.{FfiVariant})` back to Rust instead of terminating the
+  process. When the enclosing C# method itself returns `Result<_, E>` (where `E` has an `ffi_error`
+  variant), the exception is stored on that callback's own wrapper box for the duration of the call
+  and attached as `InnerException` on the thrown `{E}Exception` without thread-local state.
+  Callbacks invoked later via a stored `'static` holder, or from an enclosing method that does not
+  return an `ffi_error` `Result`, still return `Err(E.{FfiVariant})` cleanly without attaching an
+  `InnerException`. When Rust invokes multiple callbacks or swallows a callback error before
+  returning `Err(E.{FfiVariant})`, `InnerException` is best-effort per call. On .NET Framework
+  (`net48`), CLR-reinjected `ThreadAbortException` cannot be suppressed by a normal `catch` block.
+
 A callback can take primitives, enums, structs, strings (`&str`, `&DiplomatUnvalidatedUtf8`,
-`&DiplomatUnvalidatedUtf16`) and immutable primitive slices (`&[u8]`, `&[u16]`, `&[u32]`).
-A callback can return nothing, a primitive, an enum or a struct. Opaques, `Option` and
-`Result` are not supported in callbacks yet; such a method is rejected during generation, so
-disable it with `#[diplomat::attr(dotnet, disable)]`.
+`&DiplomatUnvalidatedUtf16`), and immutable primitive slices (`&[u8]`, `&[u16]`, `&[u32]`).
+The `Ok` type of the callback's `Result` can be `()`, a primitive, an enum, or a non-zero-sized
+struct. Opaques, `Option`, and other shapes are rejected during generation, so disable them with
+`#[diplomat::attr(dotnet, disable)]`.
 
 A string or slice parameter arrives as a zero-copy `ref struct` view over memory Rust owns:
 `DiplomatUtf8Span` for validated UTF-8 `&str` (exposing raw `.Bytes` and explicit `.ToString()`
@@ -256,7 +280,7 @@ the method and the parameter:
 
 ```rust
 impl Reader {
-    pub fn read(&self, on_chunk: impl Fn(&[u8])) { ... }
+    pub fn read(&self, on_chunk: impl Fn(&[u8]) -> Result<(), CallbackError>) { ... }
 }
 ```
 
@@ -268,18 +292,19 @@ reader.Read(chunk => total += chunk.Length);
 
 The delegate stays alive for as long as Rust holds the callback, and is released when Rust
 drops it: at the end of the call for a plain `impl Fn`, or when the Rust value that stored a
-`'static` callback is destroyed. Two things follow from that:
+`'static` callback is destroyed. Note two things:
 
 * A stored delegate that captures the wrapper of the value storing it keeps that wrapper
   alive forever, because the delegate is only released by the wrapper's own cleanup. Don't
   capture the holder in its own callback.
-* A callback must not throw. An exception cannot pass through the Rust code that called the
-  delegate, so the generated code ends the process with `Environment.FailFast`.
-
-Rust runs a callback on the thread that is making the native call, while that call is still
-in progress. The borrow rules above still apply inside it: a callback that calls back into a
-value that is in the middle of a `&mut self` call gets the same `InvalidOperationException`
-as any other overlapping mutation, which then ends the process.
+* Rust runs a callback synchronously while the native call is in progress (`DiplomatCallback` is
+  `!Send`, so stored callbacks run on whichever thread invokes the holder method). Passing a direct
+  `async void` delegate (such as `async () => await ...` or a multicast delegate containing one)
+  is rejected with `ArgumentException` before entering Rust; calling an `async void` helper
+  indirectly from a synchronous lambda is not detected. The borrow rules above still apply inside a
+  callback: re-entering a value in the middle of a `&mut self` call throws
+  `InvalidOperationException`, which is caught and returned to Rust as the `ffi_error` variant
+  rather than crashing the process.
 
 Because C# arrays have no borrow lock, methods that take a borrowed mutable managed array
 (`&[u8]`, `&mut [u8]`, `&DiplomatUnvalidatedUtf8`, `&[u32]`, `&mut [u32]`, or a
