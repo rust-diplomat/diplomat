@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::ast::*;
 use std::collections::BTreeMap;
 use std::ops::Index;
@@ -5,14 +7,14 @@ use std::ops::Index;
 /// The type resolution environment
 ///
 /// Also contains the entire module structure
-#[derive(Default, Clone)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Env {
     pub(crate) env: BTreeMap<Path, ModuleEnv>,
     pub(crate) import_map : BTreeMap<String, Env>,
 }
 
 /// The type resolution environment within a specific module
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct ModuleEnv {
     pub(crate) module: BTreeMap<Ident, ModSymbol>,
     #[cfg_attr(not(feature = "hir"), allow(unused))]

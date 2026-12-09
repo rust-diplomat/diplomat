@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::ast::idents::IntoWithSpan;
 use crate::ast::logging::create_simple_report;
@@ -9,7 +9,7 @@ use super::{AttrInheritContext, Attrs, Ident, Method};
 use quote::ToTokens;
 
 /// A fieldless enum declaration in an FFI module.
-#[derive(Clone, Serialize, Debug, Hash, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, Debug, Hash, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Enum {
     pub name: Ident,
