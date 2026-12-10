@@ -24,20 +24,15 @@ internal static class Callback_CallbackWrapper_test_enum_and_struct_return_cb_cb
         return DiplomatCallback.Create(callback, s_runPointer);
     }
 
-    internal static DiplomatCallback Create(DiplomatCallbackBox box)
-    {
-        return DiplomatCallback.Create(box, s_runPointer);
-    }
-
 #if __IOS__
     [MonoPInvokeCallback(typeof(Run))]
 #endif
     private static Raw.DiplomatResultFFIErrorFFIError Invoke(IntPtr data, [MarshalAs(UnmanagedType.U1)] bool arg0, FFIError arg1)
     {
-        DiplomatCallbackBox box;
+        Func<bool, FFIError, FFIError> _diplomatCallback;
         try
         {
-            box = (DiplomatCallbackBox)(GCHandle.FromIntPtr(data).Target
+            _diplomatCallback = (Func<bool, FFIError, FFIError>)(GCHandle.FromIntPtr(data).Target
                 ?? throw new InvalidOperationException("Rust callback handle target is null."));
         }
         catch (Exception exception)
@@ -47,36 +42,20 @@ internal static class Callback_CallbackWrapper_test_enum_and_struct_return_cb_cb
         }
         try
         {
-            box.ClearUnhandledException();
-            FFIError result = ((Func<bool, FFIError, FFIError>)box.Callback)(arg0, arg1);
-            if (!(result is FFIError.Ffi or FFIError.User)) { throw new ArgumentOutOfRangeException("result", result, "Invalid FFIError enum value."); }
+            FFIError result = _diplomatCallback(arg0, arg1);
+            if (!(result is FFIError.Ffi or FFIError.User)) { return Raw.DiplomatResultFFIErrorFFIError.FromErr(FFIError.Ffi); }
             return Raw.DiplomatResultFFIErrorFFIError.FromOk(result);
         }
         catch (FFIErrorException exception)
         {
             if (!(exception.Inner is FFIError.Ffi or FFIError.User))
             {
-                try
-                {
-                    box.RecordUnhandledException(new ArgumentOutOfRangeException(
-                        nameof(exception.Inner),
-                        exception.Inner,
-                        "Invalid FFIError enum value."));
-                }
-                catch
-                {
-                }
                 return Raw.DiplomatResultFFIErrorFFIError.FromErr(FFIError.Ffi);
-            }
-            if (exception.Inner == FFIError.Ffi && exception.InnerException != null)
-            {
-                box.RecordUnhandledException(exception.InnerException);
             }
             return Raw.DiplomatResultFFIErrorFFIError.FromErr(exception.Inner);
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            box.RecordUnhandledException(exception);
             return Raw.DiplomatResultFFIErrorFFIError.FromErr(FFIError.Ffi);
         }
     }

@@ -24,20 +24,15 @@ internal static class Callback_CallbackWrapper_test_two_action_callbacks_g
         return DiplomatCallback.Create(callback, s_runPointer);
     }
 
-    internal static DiplomatCallback Create(DiplomatCallbackBox box)
-    {
-        return DiplomatCallback.Create(box, s_runPointer);
-    }
-
 #if __IOS__
     [MonoPInvokeCallback(typeof(Run))]
 #endif
     private static Raw.DiplomatResultVoidFFIError Invoke(IntPtr data)
     {
-        DiplomatCallbackBox box;
+        Action _diplomatCallback;
         try
         {
-            box = (DiplomatCallbackBox)(GCHandle.FromIntPtr(data).Target
+            _diplomatCallback = (Action)(GCHandle.FromIntPtr(data).Target
                 ?? throw new InvalidOperationException("Rust callback handle target is null."));
         }
         catch (Exception exception)
@@ -47,35 +42,19 @@ internal static class Callback_CallbackWrapper_test_two_action_callbacks_g
         }
         try
         {
-            box.ClearUnhandledException();
-            ((Action)box.Callback)();
+            _diplomatCallback();
             return Raw.DiplomatResultVoidFFIError.FromOk();
         }
         catch (FFIErrorException exception)
         {
             if (!(exception.Inner is FFIError.Ffi or FFIError.User))
             {
-                try
-                {
-                    box.RecordUnhandledException(new ArgumentOutOfRangeException(
-                        nameof(exception.Inner),
-                        exception.Inner,
-                        "Invalid FFIError enum value."));
-                }
-                catch
-                {
-                }
                 return Raw.DiplomatResultVoidFFIError.FromErr(FFIError.Ffi);
-            }
-            if (exception.Inner == FFIError.Ffi && exception.InnerException != null)
-            {
-                box.RecordUnhandledException(exception.InnerException);
             }
             return Raw.DiplomatResultVoidFFIError.FromErr(exception.Inner);
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            box.RecordUnhandledException(exception);
             return Raw.DiplomatResultVoidFFIError.FromErr(FFIError.Ffi);
         }
     }

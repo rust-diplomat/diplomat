@@ -9,8 +9,8 @@ use super::DotnetPrimitives;
 /// With `callback_returns_must_be_fallible` enabled, every callback returns
 /// `Result<T, E>` where `E` is an enum carrying a `#[diplomat::attr(*, ffi_error)]`
 /// variant. Expected business errors throw `{E}Exception` -> `Err(ex.Inner)`;
-/// any unexpected exception is stored on the callback's `DiplomatCallbackBox`
-/// and returned as `Err(E.{ffi_error_variant})` instead of aborting the process.
+/// any unexpected exception or invalid enum return maps directly to
+/// `Err(E.{ffi_error_variant})` instead of aborting the process.
 #[derive(Template)]
 #[template(path = "dotnet/callback.cs.jinja", escape = "none")]
 pub(crate) struct DotnetCallback {
@@ -62,7 +62,6 @@ pub(crate) struct OwnedOpaqueParam {
 #[derive(Clone)]
 pub(crate) struct CallbackEnumFieldCheck {
     pub(super) field_name: String,
-    pub(super) enum_name: String,
     pub(super) valid_variants: Vec<String>,
 }
 
@@ -132,15 +131,15 @@ impl DotnetCallback {
             .iter()
             .map(|p| p.managed_expr.as_str())
             .collect();
-        format!(
-            "(({})box.Callback)({})",
-            self.delegate_type,
-            managed_args.join(", ")
-        )
+        format!("_diplomatCallback({})", managed_args.join(", "))
     }
 
     fn call_lines(&self) -> Vec<String> {
         let call = self.invoke_expr();
+        let ffi_err = format!(
+            "return Raw.{}.FromErr({}.{});",
+            self.raw_result_type, self.error_enum_type, self.ffi_error_variant
+        );
         match &self.ok {
             None => vec![
                 format!("{call};"),
@@ -152,20 +151,13 @@ impl DotnetCallback {
                 let mut lines = vec![format!("{managed} result = {call};")];
                 match v {
                     CallbackValue::Primitive(_) => {}
-                    CallbackValue::Enum {
-                        name,
-                        valid_variants,
-                    } => {
+                    CallbackValue::Enum { valid_variants, .. } => {
                         if valid_variants.is_empty() {
-                            lines.push(format!(
-                                "throw new ArgumentOutOfRangeException(\"result\", result, \"Invalid {name} enum value.\");"
-                            ));
+                            lines.push(ffi_err);
                             return lines;
                         }
                         let valid = enum_valid_expr("result", valid_variants);
-                        lines.push(format!(
-                            "if (!({valid})) {{ throw new ArgumentOutOfRangeException(\"result\", result, \"Invalid {name} enum value.\"); }}"
-                        ));
+                        lines.push(format!("if (!({valid})) {{ {ffi_err} }}"));
                     }
                     CallbackValue::Struct {
                         enum_field_checks, ..
@@ -173,17 +165,11 @@ impl DotnetCallback {
                         for check in enum_field_checks {
                             let expr = format!("result.{}", check.field_name);
                             if check.valid_variants.is_empty() {
-                                lines.push(format!(
-                                    "throw new ArgumentOutOfRangeException(\"{}\", {expr}, \"Invalid {} enum value.\");",
-                                    check.field_name, check.enum_name
-                                ));
+                                lines.push(ffi_err);
                                 return lines;
                             }
                             let valid = enum_valid_expr(&expr, &check.valid_variants);
-                            lines.push(format!(
-                                "if (!({valid})) {{ throw new ArgumentOutOfRangeException(\"{}\", {expr}, \"Invalid {} enum value.\"); }}",
-                                check.field_name, check.enum_name
-                            ));
+                            lines.push(format!("if (!({valid})) {{ {ffi_err} }}"));
                         }
                     }
                 }

@@ -652,18 +652,9 @@ struct InputLowering {
     /// and the keep-alive edge both derive from it.
     borrowed_slice_pin: Option<SlicePin>,
 
-    /// `Some` for a callback parameter. Carries the names needed to build a
-    /// `DiplomatCallbackBox` (when the method can propagate an `ffi_error`
-    /// back to C#) and a rollback guard when a method takes multiple callbacks.
-    callback_binding: Option<CallbackParam>,
-}
-
-#[derive(Debug, Clone)]
-struct CallbackParam {
-    local_name: String,
-    box_base: String,
-    arg_name: String,
-    callback_name: String,
+    /// `Some` for a callback parameter. Carries the guarded binding name and
+    /// `Create(...)` expression so pre-entry failures free allocated handles.
+    callback_binding: Option<CallbackBinding>,
 }
 
 #[derive(Debug, Clone)]
@@ -813,11 +804,6 @@ pub(super) struct DotnetInputs {
     pub(super) keep_alive_targets: Vec<String>,
     /// Pinned borrowed-slice params, in declaration order.
     pub(super) borrowed_slice_pins: Vec<SlicePin>,
-    /// `DiplomatCallbackBox` declarations for methods that can propagate a
-    /// callback's unexpected exception back through an `ffi_error` return.
-    pub(super) callback_box_statements: Vec<String>,
-    /// Local names of those boxes, in parameter order.
-    pub(super) callback_box_locals: Vec<String>,
     /// Guarded callback bindings (populated for every callback parameter).
     pub(super) callback_bindings: Vec<CallbackBinding>,
     /// Local variable name for capturing the raw call return value (`result`,
@@ -991,14 +977,10 @@ impl MethodInfo<'_> {
         self.static_kw.is_empty()
     }
 
-    pub(super) fn has_finally_cleanup(&self) -> bool {
-        !self.inputs.borrow_statements.is_empty() || !self.inputs.callback_box_locals.is_empty()
-    }
-
     /// Base indent for the method body — every body line in
     /// `method_body.cs.jinja` is prefixed with this. The canonical
     /// position inside `unsafe { ... }` inside a class method is
-    /// 12 spaces; the outer `try / finally`, pin `try { ... }`, and
+    /// 12 spaces; the borrow `try / finally`, pin `try { ... }`, and
     /// `fixed (...) { ... }` wraps each add 4 spaces so the body reads as
     /// nested rather than flush with the wrapping line.
     ///
@@ -1013,7 +995,7 @@ impl MethodInfo<'_> {
             (false, false) => 20,
             _ => 16,
         };
-        if self.has_finally_cleanup() {
+        if !self.inputs.borrow_statements.is_empty() {
             base += 4;
         }
         format!("{extra}{}", " ".repeat(base))
@@ -1027,14 +1009,18 @@ impl MethodInfo<'_> {
         } else {
             16
         };
-        if self.has_finally_cleanup() {
+        if !self.inputs.borrow_statements.is_empty() {
             base += 4;
         }
         format!("{extra}{}", " ".repeat(base))
     }
 
     pub(super) fn borrow_body_indent(&self, extra: &str) -> String {
-        let base = if self.has_finally_cleanup() { 16 } else { 12 };
+        let base = if self.inputs.borrow_statements.is_empty() {
+            12
+        } else {
+            16
+        };
         format!("{extra}{}", " ".repeat(base))
     }
 
@@ -1311,22 +1297,9 @@ impl MethodInfo<'_> {
             .error_info
             .as_ref()
             .expect("error_throw_statement called on a non-fallible method");
-        let callback_exception_expr = if self.inputs.callback_box_locals.is_empty() {
-            None
-        } else {
-            Some(
-                self.inputs
-                    .callback_box_locals
-                    .iter()
-                    .map(|name| format!("{name}.TakeUnhandledException()"))
-                    .collect::<Vec<_>>()
-                    .join(" ?? "),
-            )
-        };
         info.throw_statement_with_edges(
             RawExpr::local_err(&self.inputs.result_local),
             &self.error_keep_alive_sources,
-            callback_exception_expr.as_deref(),
         )
     }
 }
@@ -1436,11 +1409,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             .collect();
         let stored_inputs = self.stored_borrow_inputs(method, &param_names);
 
-        let capture_callback_exceptions = error_info
-            .as_ref()
-            .is_some_and(|info| info.error.ffi_error_variant().is_some());
-        let mut inputs =
-            self.lower_inputs(method_context, param_borrows, capture_callback_exceptions)?;
+        let mut inputs = self.lower_inputs(method_context, param_borrows)?;
 
         // A null result would return before any wrapper is built, leaving the
         // pinned buffer with no owner to unpin it.
@@ -2644,7 +2613,6 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         &self,
         method_context: StructMethodContext<'tcx>,
         param_borrows: Vec<(ParamNames, ParamBorrowInfo<'tcx>)>,
-        capture_callback_exceptions: bool,
     ) -> Option<DotnetInputs> {
         let method = method_context.method();
         let mut used_local_names = param_borrows
@@ -2678,8 +2646,6 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         let mut setter_value = None;
         let mut keep_alive_targets = Vec::new();
         let mut borrowed_slice_pins = Vec::new();
-        let mut callback_box_statements = Vec::new();
-        let mut callback_box_locals = Vec::new();
         let mut callback_bindings = Vec::new();
 
         if let Some(s) = &self_lowering {
@@ -2705,25 +2671,8 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             raw_params.push(p.raw_param.as_str());
             idiomatic_params.push(p.idiomatic_param.as_str());
             if let Some(binding) = &p.callback_binding {
-                let create_expr = if capture_callback_exceptions {
-                    let box_local = Self::unique_local_name(
-                        &mut used_local_names,
-                        format!("{}Box", binding.box_base),
-                    );
-                    callback_box_statements.push(format!(
-                        "DiplomatCallbackBox {box_local} = new DiplomatCallbackBox({}, captureException: true);",
-                        binding.arg_name
-                    ));
-                    callback_box_locals.push(box_local.clone());
-                    format!("{}.Create({box_local})", binding.callback_name)
-                } else {
-                    format!("{}.Create({})", binding.callback_name, binding.arg_name)
-                };
                 call_args.push(binding.local_name.clone());
-                callback_bindings.push(CallbackBinding {
-                    local_name: binding.local_name.clone(),
-                    create_expr,
-                });
+                callback_bindings.push(binding.clone());
             } else {
                 call_args.push(p.raw_call_arg.clone());
             }
@@ -2789,8 +2738,6 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             setter_value,
             keep_alive_targets,
             borrowed_slice_pins,
-            callback_box_statements,
-            callback_box_locals,
             callback_bindings,
             result_local,
         })
@@ -3452,15 +3399,13 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                     self.lower_primitive(p)?;
                 }
                 hir::Type::Enum(enum_path) => {
-                    let (enum_name, valid_variants) =
-                        self.enum_valid_variants(enum_path, context_desc)?;
+                    let (_, valid_variants) = self.enum_valid_variants(enum_path, context_desc)?;
                     let field_name = self
                         .formatter
                         .fmt_field_name(field.name.as_str())
                         .into_owned();
                     enum_checks.push(CallbackEnumFieldCheck {
                         field_name,
-                        enum_name,
                         valid_variants,
                     });
                 }
@@ -3837,8 +3782,10 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             },
         );
 
-        let box_base = input_context.local_base().to_string();
-        let local_name = Self::unique_local_name(used_local_names, format!("{box_base}Callback"));
+        let local_name = Self::unique_local_name(
+            used_local_names,
+            format!("{}Callback", input_context.local_base()),
+        );
 
         Some(InputLowering {
             raw_param: format!("DiplomatCallback {raw_name}"),
@@ -3847,11 +3794,9 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                 "if ({arg_name} == null) throw new ArgumentNullException(nameof({arg_name}));"
             )),
             callback_delegate,
-            callback_binding: Some(CallbackParam {
+            callback_binding: Some(CallbackBinding {
                 local_name,
-                box_base,
-                arg_name: arg_name.to_string(),
-                callback_name,
+                create_expr: format!("{callback_name}.Create({arg_name})"),
             }),
             // No `accessor_value`: a delegate has no property marshal, so a
             // setter taking a callback is refused rather than given one.

@@ -3,7 +3,6 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 #if __IOS__
 using ObjCRuntime;
@@ -12,59 +11,8 @@ using ObjCRuntime;
 namespace {{ namespace }}.Diplomat;
 
 /// <summary>
-/// Holds a callback delegate alongside any unexpected exception it throws while
-/// Rust is invoking it, so the calling C# wrapper can attach it as
-/// <c>InnerException</c> without thread-local state.
-/// </summary>
-internal sealed class DiplomatCallbackBox
-{
-    internal readonly Delegate Callback;
-    private bool _captureException;
-    private Exception? _unhandledException;
-
-    internal DiplomatCallbackBox(Delegate callback, bool captureException = false)
-    {
-        Callback = callback;
-        _captureException = captureException;
-    }
-
-    internal void ClearUnhandledException()
-    {
-        if (Volatile.Read(ref _captureException))
-        {
-            Volatile.Write(ref _unhandledException, null);
-        }
-    }
-
-    internal void RecordUnhandledException(Exception exception)
-    {
-        if (Volatile.Read(ref _captureException))
-        {
-            Volatile.Write(ref _unhandledException, exception);
-            Interlocked.MemoryBarrier();
-            if (!Volatile.Read(ref _captureException))
-            {
-                Volatile.Write(ref _unhandledException, null);
-            }
-        }
-    }
-
-    internal Exception? TakeUnhandledException()
-    {
-        return Interlocked.Exchange(ref _unhandledException, null);
-    }
-
-    internal void StopCapturing()
-    {
-        Volatile.Write(ref _captureException, false);
-        Interlocked.MemoryBarrier();
-        Volatile.Write(ref _unhandledException, null);
-    }
-}
-
-/// <summary>
 /// What Rust receives for an <c>impl Fn</c> parameter: a handle to the managed
-/// callback box, the function that runs it, and the function that lets go of it.
+/// delegate, the function that runs it, and the function that lets go of it.
 /// Rust calls the last one when it drops the callback, so the delegate lives
 /// exactly as long as Rust can still call it.
 /// </summary>
@@ -84,12 +32,7 @@ internal struct DiplomatCallback
 
     internal static DiplomatCallback Create(Delegate callback, IntPtr runCallback)
     {
-        return Create(new DiplomatCallbackBox(callback), runCallback);
-    }
-
-    internal static DiplomatCallback Create(DiplomatCallbackBox box, IntPtr runCallback)
-    {
-        foreach (Delegate item in box.Callback.GetInvocationList())
+        foreach (Delegate item in callback.GetInvocationList())
         {
             if (item.Method.IsDefined(typeof(AsyncStateMachineAttribute), inherit: false))
             {
@@ -101,7 +44,7 @@ internal struct DiplomatCallback
 
         return new DiplomatCallback
         {
-            data = GCHandle.ToIntPtr(GCHandle.Alloc(box)),
+            data = GCHandle.ToIntPtr(GCHandle.Alloc(callback)),
             runCallback = runCallback,
             destructor = s_destroyPointer,
         };

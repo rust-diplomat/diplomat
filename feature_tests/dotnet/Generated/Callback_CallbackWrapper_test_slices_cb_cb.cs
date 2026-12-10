@@ -24,20 +24,15 @@ internal static unsafe class Callback_CallbackWrapper_test_slices_cb_cb
         return DiplomatCallback.Create(callback, s_runPointer);
     }
 
-    internal static DiplomatCallback Create(DiplomatCallbackBox box)
-    {
-        return DiplomatCallback.Create(box, s_runPointer);
-    }
-
 #if __IOS__
     [MonoPInvokeCallback(typeof(Run))]
 #endif
     private static Raw.DiplomatResultBoolFFIError Invoke(IntPtr data, DiplomatSliceU8 arg0, DiplomatSliceU16 arg1, DiplomatSliceU32 arg2, DiplomatSliceU8 arg3, DiplomatSliceU8 arg4, DiplomatSliceU16 arg5)
     {
-        DiplomatCallbackBox box;
+        global::Somelib.CallbackWrapper.TestSlicesCbCbCallback _diplomatCallback;
         try
         {
-            box = (DiplomatCallbackBox)(GCHandle.FromIntPtr(data).Target
+            _diplomatCallback = (global::Somelib.CallbackWrapper.TestSlicesCbCbCallback)(GCHandle.FromIntPtr(data).Target
                 ?? throw new InvalidOperationException("Rust callback handle target is null."));
         }
         catch (Exception exception)
@@ -47,35 +42,19 @@ internal static unsafe class Callback_CallbackWrapper_test_slices_cb_cb
         }
         try
         {
-            box.ClearUnhandledException();
-            bool result = ((global::Somelib.CallbackWrapper.TestSlicesCbCbCallback)box.Callback)(arg0.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg0.Ptr, checked((int)arg0.Len)), arg1.Len == 0 ? ReadOnlySpan<ushort>.Empty : new ReadOnlySpan<ushort>((ushort*)arg1.Ptr, checked((int)arg1.Len)), arg2.Len == 0 ? ReadOnlySpan<uint>.Empty : new ReadOnlySpan<uint>(arg2.Ptr, checked((int)arg2.Len)), new DiplomatUtf8Span(arg3.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg3.Ptr, checked((int)arg3.Len))), arg4.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg4.Ptr, checked((int)arg4.Len)), arg5.Len == 0 ? ReadOnlySpan<char>.Empty : new ReadOnlySpan<char>(arg5.Ptr, checked((int)arg5.Len)));
+            bool result = _diplomatCallback(arg0.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg0.Ptr, checked((int)arg0.Len)), arg1.Len == 0 ? ReadOnlySpan<ushort>.Empty : new ReadOnlySpan<ushort>((ushort*)arg1.Ptr, checked((int)arg1.Len)), arg2.Len == 0 ? ReadOnlySpan<uint>.Empty : new ReadOnlySpan<uint>(arg2.Ptr, checked((int)arg2.Len)), new DiplomatUtf8Span(arg3.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg3.Ptr, checked((int)arg3.Len))), arg4.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg4.Ptr, checked((int)arg4.Len)), arg5.Len == 0 ? ReadOnlySpan<char>.Empty : new ReadOnlySpan<char>(arg5.Ptr, checked((int)arg5.Len)));
             return Raw.DiplomatResultBoolFFIError.FromOk(result);
         }
         catch (FFIErrorException exception)
         {
             if (!(exception.Inner is FFIError.Ffi or FFIError.User))
             {
-                try
-                {
-                    box.RecordUnhandledException(new ArgumentOutOfRangeException(
-                        nameof(exception.Inner),
-                        exception.Inner,
-                        "Invalid FFIError enum value."));
-                }
-                catch
-                {
-                }
                 return Raw.DiplomatResultBoolFFIError.FromErr(FFIError.Ffi);
-            }
-            if (exception.Inner == FFIError.Ffi && exception.InnerException != null)
-            {
-                box.RecordUnhandledException(exception.InnerException);
             }
             return Raw.DiplomatResultBoolFFIError.FromErr(exception.Inner);
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            box.RecordUnhandledException(exception);
             return Raw.DiplomatResultBoolFFIError.FromErr(FFIError.Ffi);
         }
     }

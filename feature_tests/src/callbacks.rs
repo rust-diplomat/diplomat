@@ -204,15 +204,6 @@ pub mod ffi {
             Ok(())
         }
 
-        #[diplomat::attr(not(dotnet), disable)]
-        pub fn test_clear_stale_exception_on_retry(
-            mut cb: impl FnMut(i32) -> Result<(), FFIError>,
-        ) -> Result<(), FFIError> {
-            let _ = cb(1);
-            cb(2)?;
-            Err(FFIError::FFI)
-        }
-
         #[diplomat::cfg(not(supports = "callback_returns_must_be_fallible"))]
         #[diplomat::attr(dotnet, disable)]
         pub fn test_slice_cb_arg(arg: &[u8], f: impl Fn(&[u8])) {

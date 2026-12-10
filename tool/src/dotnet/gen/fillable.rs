@@ -193,7 +193,6 @@ impl ErrorInfo {
         &self,
         raw_expr: R,
         dependencies: &[String],
-        callback_exception_expr: Option<&str>,
     ) -> String
     where
         R: TryInto<RawExpr>,
@@ -209,14 +208,6 @@ impl ErrorInfo {
         }
 
         let inner = self.error.exception_inner_expr(raw_expr, dependencies);
-        if let (Some((enum_name, variant)), Some(ex_expr)) =
-            (self.error.ffi_error_variant(), callback_exception_expr)
-        {
-            return format!(
-                "throw new {}({inner}, {inner} == {enum_name}.{variant} ? {ex_expr} : null);",
-                self.exception_name
-            );
-        }
         format!("throw new {}({inner});", self.exception_name)
     }
 }
