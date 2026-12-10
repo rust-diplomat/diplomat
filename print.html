@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-b680a5bd.js";
+            window.path_to_searchindex_js = "searchindex-d8f20176.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-548185b0.js"></script>
@@ -3067,18 +3067,13 @@ int four = holder.Call(3);
 A managed exception cannot unwind across an <code>extern "C"</code> boundary into Rust, so:</p>
 <ul>
 <li>Returning normally sends <code>Ok</code>.</li>
-<li>Throwing the generated <code>{E}Exception</code> with a valid enum variant sends <code>Err(ex.Inner)</code> (invalid
-enum values in <code>ex.Inner</code>, or returned in <code>Ok</code> enums or struct enum fields, are caught and turned
-into <code>Err(E.{FfiVariant})</code> with an <code>ArgumentOutOfRangeException</code>).</li>
-<li>Throwing any other exception sends <code>Err(E.{FfiVariant})</code> back to Rust instead of terminating the
-process. When the enclosing C# method itself returns <code>Result&lt;_, E&gt;</code> (where <code>E</code> has an <code>ffi_error</code>
-variant), the exception is stored on that callback’s own wrapper box for the duration of the call
-and attached as <code>InnerException</code> on the thrown <code>{E}Exception</code> without thread-local state.
-Callbacks invoked later via a stored <code>'static</code> holder, or from an enclosing method that does not
-return an <code>ffi_error</code> <code>Result</code>, still return <code>Err(E.{FfiVariant})</code> cleanly without attaching an
-<code>InnerException</code>. When Rust invokes multiple callbacks or swallows a callback error before
-returning <code>Err(E.{FfiVariant})</code>, <code>InnerException</code> is best-effort per call. On .NET Framework
-(<code>net48</code>), CLR-reinjected <code>ThreadAbortException</code> cannot be suppressed by a normal <code>catch</code> block.</li>
+<li>Throwing the generated <code>{E}Exception</code> with a valid enum variant sends <code>Err(ex.Inner)</code>.</li>
+<li>Returning an invalid enum value (in <code>Ok</code>, in a returned struct’s enum field, or in
+<code>{E}Exception.Inner</code>), or throwing any other exception, sends <code>Err(E.{FfiVariant})</code> back to Rust
+instead of terminating the process. The generated glue does not smuggle the original managed
+<code>Exception</code> out as <code>InnerException</code>; if you want stack traces or rich error details, catch and
+log or record them inside your callback. On .NET Framework (<code>net48</code>), CLR-reinjected
+<code>ThreadAbortException</code> cannot be suppressed by a normal <code>catch</code> block.</li>
 </ul>
 <p>A callback can take primitives, enums, structs, strings (<code>&amp;str</code>, <code>&amp;DiplomatUnvalidatedUtf8</code>,
 <code>&amp;DiplomatUnvalidatedUtf16</code>), immutable primitive slices (<code>&amp;[u8]</code>, <code>&amp;[u16]</code>, <code>&amp;[u32]</code>), and
