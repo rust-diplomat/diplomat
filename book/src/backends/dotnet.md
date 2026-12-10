@@ -250,18 +250,13 @@ This backend enables `callback_returns_must_be_fallible`: every callback must re
 A managed exception cannot unwind across an `extern "C"` boundary into Rust, so:
 
 * Returning normally sends `Ok`.
-* Throwing the generated `{E}Exception` with a valid enum variant sends `Err(ex.Inner)` (invalid
-  enum values in `ex.Inner`, or returned in `Ok` enums or struct enum fields, are caught and turned
-  into `Err(E.{FfiVariant})` with an `ArgumentOutOfRangeException`).
-* Throwing any other exception sends `Err(E.{FfiVariant})` back to Rust instead of terminating the
-  process. When the enclosing C# method itself returns `Result<_, E>` (where `E` has an `ffi_error`
-  variant), the exception is stored on that callback's own wrapper box for the duration of the call
-  and attached as `InnerException` on the thrown `{E}Exception` without thread-local state.
-  Callbacks invoked later via a stored `'static` holder, or from an enclosing method that does not
-  return an `ffi_error` `Result`, still return `Err(E.{FfiVariant})` cleanly without attaching an
-  `InnerException`. When Rust invokes multiple callbacks or swallows a callback error before
-  returning `Err(E.{FfiVariant})`, `InnerException` is best-effort per call. On .NET Framework
-  (`net48`), CLR-reinjected `ThreadAbortException` cannot be suppressed by a normal `catch` block.
+* Throwing the generated `{E}Exception` with a valid enum variant sends `Err(ex.Inner)`.
+* Returning an invalid enum value (in `Ok`, in a returned struct's enum field, or in
+  `{E}Exception.Inner`), or throwing any other exception, sends `Err(E.{FfiVariant})` back to Rust
+  instead of terminating the process. The generated glue does not smuggle the original managed
+  `Exception` out as `InnerException`; if you want stack traces or rich error details, catch and
+  log or record them inside your callback. On .NET Framework (`net48`), CLR-reinjected
+  `ThreadAbortException` cannot be suppressed by a normal `catch` block.
 
 A callback can take primitives, enums, structs, strings (`&str`, `&DiplomatUnvalidatedUtf8`,
 `&DiplomatUnvalidatedUtf16`), immutable primitive slices (`&[u8]`, `&[u16]`, `&[u32]`), and

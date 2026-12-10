@@ -24,20 +24,15 @@ internal static unsafe class Callback_SpanCallbackHolder_new_func
         return DiplomatCallback.Create(callback, s_runPointer);
     }
 
-    internal static DiplomatCallback Create(DiplomatCallbackBox box)
-    {
-        return DiplomatCallback.Create(box, s_runPointer);
-    }
-
 #if __IOS__
     [MonoPInvokeCallback(typeof(Run))]
 #endif
     private static Raw.DiplomatResultNUIntFFIError Invoke(IntPtr data, DiplomatSliceU8 arg0, DiplomatSliceU8 arg1)
     {
-        DiplomatCallbackBox box;
+        global::Somelib.SpanCallbackHolder.NewFuncCallback _diplomatCallback;
         try
         {
-            box = (DiplomatCallbackBox)(GCHandle.FromIntPtr(data).Target
+            _diplomatCallback = (global::Somelib.SpanCallbackHolder.NewFuncCallback)(GCHandle.FromIntPtr(data).Target
                 ?? throw new InvalidOperationException("Rust callback handle target is null."));
         }
         catch (Exception exception)
@@ -47,35 +42,19 @@ internal static unsafe class Callback_SpanCallbackHolder_new_func
         }
         try
         {
-            box.ClearUnhandledException();
-            nuint result = ((global::Somelib.SpanCallbackHolder.NewFuncCallback)box.Callback)(new DiplomatUtf8Span(arg0.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg0.Ptr, checked((int)arg0.Len))), arg1.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg1.Ptr, checked((int)arg1.Len)));
+            nuint result = _diplomatCallback(new DiplomatUtf8Span(arg0.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg0.Ptr, checked((int)arg0.Len))), arg1.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(arg1.Ptr, checked((int)arg1.Len)));
             return Raw.DiplomatResultNUIntFFIError.FromOk(result);
         }
         catch (FFIErrorException exception)
         {
             if (!(exception.Inner is FFIError.Ffi or FFIError.User))
             {
-                try
-                {
-                    box.RecordUnhandledException(new ArgumentOutOfRangeException(
-                        nameof(exception.Inner),
-                        exception.Inner,
-                        "Invalid FFIError enum value."));
-                }
-                catch
-                {
-                }
                 return Raw.DiplomatResultNUIntFFIError.FromErr(FFIError.Ffi);
-            }
-            if (exception.Inner == FFIError.Ffi && exception.InnerException != null)
-            {
-                box.RecordUnhandledException(exception.InnerException);
             }
             return Raw.DiplomatResultNUIntFFIError.FromErr(exception.Inner);
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            box.RecordUnhandledException(exception);
             return Raw.DiplomatResultNUIntFFIError.FromErr(FFIError.Ffi);
         }
     }

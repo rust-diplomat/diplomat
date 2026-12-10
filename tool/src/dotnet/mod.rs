@@ -4761,14 +4761,8 @@ mod test {
             "the callback should surface as a delegate, got:\n{holder}"
         );
         assert!(
-            holder.contains(
-                "DiplomatCallbackBox fBox = new DiplomatCallbackBox(f, captureException: true);"
-            ),
-            "fallible ffi_error methods taking callbacks should allocate a callback box, got:\n{holder}"
-        );
-        assert!(
-            holder.contains("fCallback = Callback_Holder_run_f.Create(fBox);"),
-            "the callback box should cross as a guarded wire struct, got:\n{holder}"
+            holder.contains("fCallback = Callback_Holder_run_f.Create(f);"),
+            "the callback should cross as a guarded wire struct, got:\n{holder}"
         );
         assert!(
             holder.contains("result = Raw.Holder.Run(fCallback);"),
@@ -4779,14 +4773,12 @@ mod test {
             "pre-entry P/Invoke failures should free the callback handle, got:\n{holder}"
         );
         assert!(
-            holder.contains(
-                "throw new CallbackErrorException(result.Err, result.Err == CallbackError.Ffi ? fBox.TakeUnhandledException() : null);"
-            ),
-            "throwing an ffi_error enum should attach the box's unhandled exception, got:\n{holder}"
+            holder.contains("throw new CallbackErrorException(result.Err);"),
+            "throwing an ffi_error enum should not smuggle a callback box, got:\n{holder}"
         );
         assert!(
-            holder.contains("fBox.StopCapturing();"),
-            "finally should stop capturing exceptions once the call returns, got:\n{holder}"
+            !holder.contains("DiplomatCallbackBox"),
+            "no callback box should be allocated, got:\n{holder}"
         );
         let raw = files
             .get("RawHolder.cs")
@@ -4802,13 +4794,12 @@ mod test {
             "private delegate Raw.DiplomatResultIntCallbackError Run(IntPtr data, int arg0);",
             "GCHandle.FromIntPtr(data).Target",
             "Environment.FailFast(\"Failed to resolve a Rust callback handle.\", exception);",
-            "box.ClearUnhandledException();",
-            "int result = ((Func<int, int>)box.Callback)(arg0);",
+            "int result = _diplomatCallback(arg0);",
             "return Raw.DiplomatResultIntCallbackError.FromOk(result);",
             "catch (CallbackErrorException exception)",
             "if (!(exception.Inner is CallbackError.Ffi or CallbackError.User))",
             "return Raw.DiplomatResultIntCallbackError.FromErr(exception.Inner);",
-            "box.RecordUnhandledException(exception);",
+            "catch (Exception)",
             "return Raw.DiplomatResultIntCallbackError.FromErr(CallbackError.Ffi);",
         ] {
             assert!(
@@ -4834,7 +4825,7 @@ mod test {
             .expect("expected Callback_Holder_run_f.cs output");
         for expected in [
             "private delegate Raw.DiplomatResultBoolCallbackError Run(IntPtr data, [MarshalAs(UnmanagedType.U1)] bool arg0, Level arg1, Raw.Point arg2);",
-            "bool result = ((Func<bool, Level, Point, bool>)box.Callback)(arg0, arg1, Point.FromFFI(arg2));",
+            "bool result = _diplomatCallback(arg0, arg1, Point.FromFFI(arg2));",
             "return Raw.DiplomatResultBoolCallbackError.FromOk(result);",
         ] {
             assert!(
@@ -4857,7 +4848,7 @@ mod test {
             .get("Callback_Holder_run_f.cs")
             .expect("expected Callback_Holder_run_f.cs output");
         for expected in [
-            "((Action)box.Callback)();",
+            "_diplomatCallback();",
             "return Raw.DiplomatResultVoidCallbackError.FromOk();",
         ] {
             assert!(
@@ -5215,11 +5206,11 @@ mod test {
         assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
 
         let cb_enum = files.get("Callback_Holder_run_enum_f.cs").unwrap();
-        assert!(cb_enum.contains("Level result = ((Func<Level>)box.Callback)();"));
+        assert!(cb_enum.contains("Level result = _diplomatCallback();"));
         assert!(cb_enum.contains("return Raw.DiplomatResultLevelCallbackError.FromOk(result);"));
 
         let cb_struct = files.get("Callback_Holder_run_struct_f.cs").unwrap();
-        assert!(cb_struct.contains("Point result = ((Func<Point>)box.Callback)();"));
+        assert!(cb_struct.contains("Point result = _diplomatCallback();"));
         assert!(cb_struct
             .contains("return Raw.DiplomatResultPointCallbackError.FromOk(result.AsFFI());"));
     }
@@ -5246,7 +5237,7 @@ mod test {
     }
 
     #[test]
-    fn multiple_fallible_callbacks_coalesce_unhandled_exceptions() {
+    fn multiple_fallible_callbacks_create_directly_without_callback_boxes() {
         let (files, errors) = run_dotnet(callback_test_module(quote! {
             pub fn run(
                 f: impl Fn() -> Result<(), CallbackError>,
@@ -5259,19 +5250,16 @@ mod test {
         assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
         let holder = files.get("Holder.cs").expect("expected Holder.cs output");
         for expected in [
-            "DiplomatCallbackBox fBox = new DiplomatCallbackBox(f, captureException: true);",
-            "DiplomatCallbackBox gBox = new DiplomatCallbackBox(g, captureException: true);",
-            "fCallback = Callback_Holder_run_f.Create(fBox);",
-            "gCallback = Callback_Holder_run_g.Create(gBox);",
-            "throw new CallbackErrorException(result.Err, result.Err == CallbackError.Ffi ? fBox.TakeUnhandledException() ?? gBox.TakeUnhandledException() : null);",
-            "fBox.StopCapturing();",
-            "gBox.StopCapturing();",
+            "fCallback = Callback_Holder_run_f.Create(f);",
+            "gCallback = Callback_Holder_run_g.Create(g);",
+            "throw new CallbackErrorException(result.Err);",
         ] {
             assert!(
                 holder.contains(expected),
                 "missing `{expected}` in:\n{holder}"
             );
         }
+        assert!(!holder.contains("DiplomatCallbackBox"));
     }
 
     #[test]

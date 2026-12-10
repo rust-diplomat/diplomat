@@ -35,16 +35,13 @@
 {%- for statement in method.inputs.validation_statements %}
 {{ extra_indent }}            {{ statement }}
 {%- endfor %}
-{%- for statement in method.inputs.callback_box_statements %}
-{{ extra_indent }}            {{ statement }}
-{%- endfor %}
 {%- for statement in method.inputs.to_bytes_statements %}
 {{ extra_indent }}            {{ statement }}
 {%- endfor %}
 {%- for statement in method.inputs.borrow_declarations %}
 {{ extra_indent }}            {{ statement }}
 {%- endfor %}
-{%- if method.has_finally_cleanup() %}
+{%- if !method.inputs.borrow_statements.is_empty() %}
 {{ extra_indent }}            try
 {{ extra_indent }}            {
 {%- for statement in method.inputs.borrow_statements %}
@@ -264,15 +261,12 @@
 {{ method.borrow_body_indent(extra_indent) }}    throw;
 {{ method.borrow_body_indent(extra_indent)}}}
 {%- endif %}
-{%- if method.has_finally_cleanup() %}
+{%- if !method.inputs.borrow_statements.is_empty() %}
 {{ extra_indent }}            }
 {{ extra_indent }}            finally
 {{ extra_indent }}            {
 {%- for statement in method.inputs.borrow_release_statements %}
 {{ extra_indent }}                {{ statement }}
-{%- endfor %}
-{%- for box_local in method.inputs.callback_box_locals %}
-{{ extra_indent }}                {{ box_local }}.StopCapturing();
 {%- endfor %}
 {{ extra_indent }}            }
 {%- endif %}
