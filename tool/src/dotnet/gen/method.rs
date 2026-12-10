@@ -655,11 +655,23 @@ struct InputLowering {
     /// `Some` for a callback parameter. Carries the guarded binding name and
     /// `Create(...)` expression so pre-entry failures free allocated handles.
     callback_binding: Option<CallbackBinding>,
+
+    /// `Some` for an `impl Trait` parameter. Allocated into `local_name` inside
+    /// a rollback guard and freed on pre-entry P/Invoke binding failure so no
+    /// `GCHandle` leaks.
+    trait_binding: Option<TraitBinding>,
 }
 
 #[derive(Debug, Clone)]
 pub(super) struct CallbackBinding {
     pub(super) local_name: String,
+    pub(super) create_expr: String,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct TraitBinding {
+    pub(super) local_name: String,
+    pub(super) stem: String,
     pub(super) create_expr: String,
 }
 
@@ -806,14 +818,24 @@ pub(super) struct DotnetInputs {
     pub(super) borrowed_slice_pins: Vec<SlicePin>,
     /// Guarded callback bindings (populated for every callback parameter).
     pub(super) callback_bindings: Vec<CallbackBinding>,
+    /// Guarded trait bindings (populated for every `impl Trait` parameter).
+    pub(super) trait_bindings: Vec<TraitBinding>,
     /// Local variable name for capturing the raw call return value (`result`,
     /// or `result2` if a parameter is already named `result`).
     pub(super) result_local: String,
 }
 
 impl DotnetInputs {
-    pub(super) fn has_callbacks(&self) -> bool {
-        !self.callback_bindings.is_empty()
+    pub(super) fn has_guarded_handles(&self) -> bool {
+        !self.callback_bindings.is_empty() || !self.trait_bindings.is_empty()
+    }
+
+    pub(super) fn pre_entry_failure_expr(&self) -> &'static str {
+        if !self.callback_bindings.is_empty() {
+            "DiplomatCallback.IsPreEntryFailure(_diplomatEx)"
+        } else {
+            "DiplomatTraitRuntime.IsPreEntryFailure(_diplomatEx)"
+        }
     }
 }
 
@@ -2647,6 +2669,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         let mut keep_alive_targets = Vec::new();
         let mut borrowed_slice_pins = Vec::new();
         let mut callback_bindings = Vec::new();
+        let mut trait_bindings = Vec::new();
 
         if let Some(s) = &self_lowering {
             raw_params.push(s.raw_param.as_str());
@@ -2673,6 +2696,9 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             if let Some(binding) = &p.callback_binding {
                 call_args.push(binding.local_name.clone());
                 callback_bindings.push(binding.clone());
+            } else if let Some(binding) = &p.trait_binding {
+                call_args.push(binding.local_name.clone());
+                trait_bindings.push(binding.clone());
             } else {
                 call_args.push(p.raw_call_arg.clone());
             }
@@ -2739,6 +2765,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             keep_alive_targets,
             borrowed_slice_pins,
             callback_bindings,
+            trait_bindings,
             result_local,
         })
     }
@@ -3011,6 +3038,42 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             hir::Type::Callback(callback) => {
                 self.lower_callback_input(input_context, callback, used_local_names)?
             }
+            hir::Type::ImplTrait(trait_path) => {
+                let trait_def = self.tcx.resolve_trait(trait_path.tcx_id);
+                if trait_def.attrs.disable {
+                    self.errors.push_error(format!(
+                        "[.NET backend] parameter `{arg_name}` uses disabled trait `{}`",
+                        trait_def.name
+                    ));
+                    return None;
+                }
+                let Some(lowered) = self.lookup_valid_trait(trait_path.tcx_id) else {
+                    self.errors.push_error(format!(
+                        "[.NET backend] parameter `{arg_name}` uses trait `{}` which was rejected \
+                         during generation",
+                        trait_def.name
+                    ));
+                    return None;
+                };
+                let local_name = Self::unique_local_name(
+                    used_local_names,
+                    format!("{}Trait", input_context.local_base()),
+                );
+                InputLowering {
+                    raw_param: format!("DiplomatTraitStruct_{} {raw_name}", lowered.stem),
+                    idiomatic_param: format!("{} {arg_name}", lowered.interface_name),
+                    validation_statement: Some(format!(
+                        "if ({arg_name} == null) throw new ArgumentNullException(nameof({arg_name}));"
+                    )),
+                    trait_binding: Some(TraitBinding {
+                        local_name,
+                        create_expr: format!("Trait_{}.Create({arg_name})", lowered.stem),
+                        stem: lowered.stem,
+                    }),
+                    // No `accessor_value`: a trait object cannot back a property setter.
+                    ..Default::default()
+                }
+            }
             hir::Type::Enum(enum_path) => {
                 // Enums cross the FFI boundary by value as their underlying
                 // integer discriminant. The raw extern and the idiomatic
@@ -3153,6 +3216,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                                 keep_alive_target: None,
                                 borrowed_slice_pin: None,
                                 callback_binding: None,
+                                trait_binding: None,
                             }
                         }
                         hir::StringEncoding::UnvalidatedUtf16 => {
