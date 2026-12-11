@@ -484,6 +484,7 @@ script_runner = "@duckscript"
 script = '''
 exit_on_error true
 !include_files ./support/functions.ds
+exec cargo run -p diplomat-tool -- gen_env --entry feature_tests/import/src/lib.rs feature_tests/import/types.diplomat_env
 generate_generic feature_tests c include
 '''
 

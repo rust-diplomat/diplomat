@@ -12,7 +12,7 @@ use super::{Attrs, Ident, Lifetime, LifetimeEnv, Mutability, PathType, TypeName}
 /// A method declared in the `impl` associated with an FFI struct.
 /// Includes both static and non-static methods, which can be distinguished
 /// by inspecting [`Method::self_param`].
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Debug)]
 #[non_exhaustive]
 pub struct Method {
     /// The name of the method as initially declared.
@@ -238,7 +238,7 @@ impl Method {
 }
 
 /// The `self` parameter taken by a [`Method`].
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Debug)]
 #[non_exhaustive]
 pub struct SelfParam {
     /// The lifetime and mutability of the `self` param, if it's a reference.
@@ -326,7 +326,7 @@ impl TraitSelfParam {
 }
 
 /// A parameter taken by a [`Method`], not including `self`.
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Debug)]
 #[non_exhaustive]
 pub struct Param {
     /// The name of the parameter in the original method declaration.
