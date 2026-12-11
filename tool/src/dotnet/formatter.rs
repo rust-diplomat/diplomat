@@ -23,7 +23,9 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use diplomat_core::hir::{DocsUrlGenerator, EnumVariant, Method, TypeContext, TypeId};
+use diplomat_core::hir::{
+    Callback, DocsUrlGenerator, EnumVariant, Method, TraitId, TypeContext, TypeId,
+};
 use heck::{ToLowerCamelCase, ToUpperCamelCase};
 
 use crate::config::Config;
@@ -202,6 +204,35 @@ impl<'tcx> DotnetFormatter<'tcx> {
             .rename
             .apply(resolved.name().as_str().into());
         escape_keyword(renamed)
+    }
+
+    /// Unescaped identifier stem for a HIR trait (applies `#[diplomat::rename]`
+    /// verbatim without `@` keyword escaping). Used for filenames and prefixed
+    /// internal identifiers such as `Trait_{stem}` and `DiplomatTraitStruct_{stem}`.
+    pub fn fmt_trait_ident(&self, id: TraitId) -> Cow<'tcx, str> {
+        let resolved = self.tcx.resolve_trait(id);
+        resolved.attrs.rename.apply(resolved.name.as_str().into())
+    }
+
+    /// Public C# interface name for a HIR trait (same verbatim rename + keyword
+    /// escaping rules as [`Self::fmt_type_name`]).
+    pub fn fmt_trait_name(&self, id: TraitId) -> Cow<'tcx, str> {
+        escape_keyword(self.fmt_trait_ident(id))
+    }
+
+    /// Format a trait method's name as a PascalCase C# interface method identifier.
+    pub fn fmt_trait_method_name<'a>(&self, method: &'a Callback) -> Cow<'a, str> {
+        let raw = method
+            .name
+            .as_ref()
+            .expect("trait method must have a name")
+            .as_str();
+        let name = raw.to_upper_camel_case();
+        let name = match &method.attrs {
+            Some(attrs) => attrs.rename.apply(name.into()),
+            None => name.into(),
+        };
+        escape_keyword(name)
     }
 }
 

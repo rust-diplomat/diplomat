@@ -80,4 +80,87 @@ mod ffi {
             t.test_result_output(x)
         }
     }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    pub struct TraitEnumStruct {
+        flag: bool,
+        err: FFIError,
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    pub trait DotnetBasicTrait {
+        fn on_enum_and_struct(
+            &self,
+            flag: bool,
+            e: FFIError,
+            s: TraitEnumStruct,
+        ) -> Result<TraitEnumStruct, FFIError>;
+        fn on_enum_return(&self) -> Result<FFIError, FFIError>;
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    pub trait StoredDotnetTrait {
+        fn notify(&self) -> Result<(), FFIError>;
+        fn compute(&self, x: i32) -> Result<i32, FFIError>;
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    #[diplomat::opaque]
+    pub struct StoredTraitHolder {
+        held: Box<dyn StoredDotnetTrait>,
+    }
+
+    impl StoredTraitHolder {
+        #[diplomat::attr(auto, constructor)]
+        pub fn new(t: impl StoredDotnetTrait + 'static) -> Box<Self> {
+            Box::new(Self { held: Box::new(t) })
+        }
+
+        pub fn call_compute(&self, x: i32) -> Result<i32, FFIError> {
+            self.held.compute(x)
+        }
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    pub struct DotnetTraitRunner {
+        cant_be_empty: bool,
+    }
+
+    impl DotnetTraitRunner {
+        pub fn run_enum_and_struct(
+            t: impl DotnetBasicTrait,
+            flag: bool,
+        ) -> Result<TraitEnumStruct, FFIError> {
+            let s = TraitEnumStruct {
+                flag,
+                err: FFIError::User,
+            };
+            t.on_enum_and_struct(flag, FFIError::User, s)
+        }
+
+        pub fn run_enum_return(t: impl DotnetBasicTrait) -> Result<FFIError, FFIError> {
+            t.on_enum_return()
+        }
+
+        pub fn run_two_traits(
+            a: impl StoredDotnetTrait,
+            b: impl StoredDotnetTrait,
+            x: i32,
+        ) -> Result<i32, FFIError> {
+            a.notify()?;
+            b.notify()?;
+            Ok(a.compute(x)? + b.compute(x)?)
+        }
+
+        pub fn write_with_trait(
+            t: impl StoredDotnetTrait,
+            x: i32,
+            w: &mut DiplomatWrite,
+        ) -> Result<(), FFIError> {
+            use std::fmt::Write;
+            let v = t.compute(x)?;
+            let _ = write!(w, "trait={v}");
+            Ok(())
+        }
+    }
 }

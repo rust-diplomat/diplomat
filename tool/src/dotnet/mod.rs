@@ -248,6 +248,14 @@ struct DiplomatCallbackTemplate<'a> {
     namespace: &'a str,
 }
 
+/// `DiplomatTraitRuntime` — shared managed plumbing for Rust traits implemented
+/// in C#. Emitted only when a run defines at least one valid trait.
+#[derive(Template)]
+#[template(path = "dotnet/DiplomatTraitRuntime.cs.jinja", escape = "none")]
+struct DiplomatTraitRuntimeTemplate<'a> {
+    namespace: &'a str,
+}
+
 pub(crate) fn attr_support() -> BackendAttrSupport {
     let mut a = BackendAttrSupport::default();
 
@@ -321,7 +329,7 @@ pub(crate) fn attr_support() -> BackendAttrSupport {
     // managed exceptions return `Err(E::Ffi)` instead of ending the process.
     a.callbacks = true;
     a.callback_returns_must_be_fallible = true;
-    a.traits = false;
+    a.traits = true;
     a.custom_errors = false;
     a.traits_are_send = false;
     a.traits_are_sync = false;
@@ -438,9 +446,34 @@ pub(crate) fn run<'tcx>(
         option_slice_registry: std::cell::RefCell::new(std::collections::HashSet::new()),
         option_struct_registry: std::cell::RefCell::new(std::collections::HashMap::new()),
         callback_struct_registry: std::cell::RefCell::new(std::collections::HashMap::new()),
+        valid_traits: std::cell::RefCell::new(std::collections::HashMap::new()),
         store_graph: std::cell::OnceCell::new(),
         callback_tainted_opaques: std::cell::OnceCell::new(),
     };
+
+    // Lower traits first so methods accepting `impl Trait` can resolve valid
+    // trait stems and fail cleanly for rejected traits.
+    let rendered_traits = ctx.render_all_traits();
+    if !rendered_traits.is_empty() {
+        add_cs_file(
+            &files,
+            "DiplomatTraitRuntime.cs".to_string(),
+            DiplomatTraitRuntimeTemplate {
+                namespace: &namespace,
+            }
+            .render()
+            .expect("DiplomatTraitRuntime template render failed"),
+        );
+        for tr in rendered_traits {
+            add_cs_file(&files, format!("{}.cs", tr.stem), tr.interface_content);
+            add_cs_file(
+                &files,
+                format!("RawDiplomatTraitStruct_{}.cs", tr.stem),
+                tr.raw_content,
+            );
+            add_cs_file(&files, format!("Trait_{}.cs", tr.stem), tr.glue_content);
+        }
+    }
 
     /*
      * Raw represents the layer of C# that directly manipulates the C ABI. It is expected to be unsafe and low-level, and is not intended for direct consumption by end-users.
@@ -5686,5 +5719,501 @@ mod test {
             );
             assert!(!files.contains_key("Callback_Holder_run_f.cs"));
         }
+    }
+
+    #[test]
+    fn trait_generates_interface_raw_vtable_glue_and_runtime() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum TraitErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                    User,
+                }
+
+                pub struct Point {
+                    pub x: i32,
+                    pub err: TraitErr,
+                }
+
+                pub trait Handler {
+                    fn on_ping(&self) -> Result<(), TraitErr>;
+                    fn compute(&self, flag: bool, p: Point) -> Result<Point, TraitErr>;
+                }
+
+                #[diplomat::opaque]
+                pub struct Runner;
+
+                impl Runner {
+                    pub fn run(h: impl Handler) -> Result<Point, TraitErr> {
+                        unimplemented!()
+                    }
+                }
+            }
+        });
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        assert!(files.contains_key("DiplomatTraitRuntime.cs"));
+        assert!(!files.contains_key("DiplomatCallback.cs"));
+
+        let iface = files.get("Handler.cs").expect("expected Handler.cs");
+        for expected in [
+            "public interface Handler",
+            "void OnPing();",
+            "Point Compute(bool flag, Point p);",
+        ] {
+            assert!(
+                iface.contains(expected),
+                "missing `{expected}` in:\n{iface}"
+            );
+        }
+
+        let raw = files
+            .get("RawDiplomatTraitStruct_Handler.cs")
+            .expect("expected RawDiplomatTraitStruct_Handler.cs");
+        for expected in [
+            "internal struct DiplomatTraitStruct_Handler",
+            "internal struct VTable",
+            "internal IntPtr destructor;",
+            "internal nuint size;",
+            "internal nuint alignment;",
+            "internal IntPtr run_on_ping_callback;",
+            "internal IntPtr run_compute_callback;",
+            "internal IntPtr data;",
+            "internal VTable vtable;",
+        ] {
+            assert!(raw.contains(expected), "missing `{expected}` in:\n{raw}");
+        }
+        assert!(
+            raw.find("run_on_ping_callback").unwrap() < raw.find("run_compute_callback").unwrap(),
+            "VTable slots must preserve Rust declaration order:\n{raw}"
+        );
+
+        let glue = files
+            .get("Trait_Handler.cs")
+            .expect("expected Trait_Handler.cs");
+        for expected in [
+            "internal static class Trait_Handler",
+            "DiplomatTraitRuntime.AllocHandle(instance, typeof(Handler), validateVoidMethods: true)",
+            "ReferenceEquals(global::System.Threading.Thread.CurrentThread, _diplomatBox.OwnerThread)",
+            "if (!(_diplomatResult.Err is TraitErr.Ffi or TraitErr.User))",
+            "if (!(_diplomatEx.Inner is TraitErr.Ffi or TraitErr.User))",
+            "catch (Exception)",
+        ] {
+            assert!(glue.contains(expected), "missing `{expected}` in:\n{glue}");
+        }
+
+        let runner = files.get("Runner.cs").expect("expected Runner.cs");
+        for expected in [
+            "if (h == null) throw new ArgumentNullException(nameof(h));",
+            "Raw.DiplomatTraitStruct_Handler hTrait = default;",
+            "hTrait = Trait_Handler.Create(h);",
+            "Trait_Handler.Free(ref hTrait);",
+            "Raw.DiplomatResultPointTraitErr result;",
+            "DiplomatTraitRuntime.IsPreEntryFailure(_diplomatEx)",
+            "throw new TraitErrException(result.Err);",
+        ] {
+            assert!(
+                runner.contains(expected),
+                "missing `{expected}` in:\n{runner}"
+            );
+        }
+    }
+
+    #[test]
+    fn trait_runtime_is_omitted_when_no_traits_exist() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                #[diplomat::opaque]
+                pub struct Foo;
+
+                impl Foo {
+                    pub fn ping(&self) -> i32 {
+                        unimplemented!()
+                    }
+                }
+            }
+        });
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        assert!(!files.contains_key("DiplomatTraitRuntime.cs"));
+    }
+
+    #[test]
+    fn send_and_sync_traits_are_rejected_by_hir() {
+        let send_errors = lowering_errors(
+            quote! {
+                #[diplomat::bridge]
+                mod ffi {
+                    pub enum TraitErr {
+                        #[diplomat::attr(auto, ffi_error)]
+                        Ffi,
+                    }
+
+                    pub trait SendHandler: std::marker::Send {
+                        fn ping(&self) -> Result<(), TraitErr>;
+                    }
+                }
+            },
+            true,
+        );
+        assert!(
+            send_errors.iter().any(|e| e.contains("std::marker::Send")),
+            "expected Send rejection, got: {send_errors:?}"
+        );
+
+        let sync_errors = lowering_errors(
+            quote! {
+                #[diplomat::bridge]
+                mod ffi {
+                    pub enum TraitErr {
+                        #[diplomat::attr(auto, ffi_error)]
+                        Ffi,
+                    }
+
+                    pub trait SyncHandler: std::marker::Sync {
+                        fn ping(&self) -> Result<(), TraitErr>;
+                    }
+                }
+            },
+            true,
+        );
+        assert!(
+            sync_errors.iter().any(|e| e.contains("std::marker::Send")),
+            "expected Sync rejection, got: {sync_errors:?}"
+        );
+    }
+
+    #[test]
+    fn infallible_trait_return_is_rejected_by_hir() {
+        let errs = lowering_errors(
+            quote! {
+                #[diplomat::bridge]
+                mod ffi {
+                    pub trait BadTrait {
+                        fn ping(&self) -> i32;
+                    }
+                }
+            },
+            true,
+        );
+        assert!(
+            errs.iter()
+                .any(|e| e.contains("Return type must be a `-> Result<T, E>`")),
+            "expected fallible-return diagnostic, got: {errs:?}"
+        );
+    }
+
+    #[test]
+    fn trait_duplicate_method_signature_is_rejected() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum TraitErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                pub trait Collide {
+                    #[diplomat::attr(dotnet, rename = "Do")]
+                    fn first(&self, x: i32) -> Result<(), TraitErr>;
+                    #[diplomat::attr(dotnet, rename = "Do")]
+                    fn second(&self, y: i32) -> Result<(), TraitErr>;
+                }
+            }
+        });
+
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("duplicate C# interface method signature")),
+            "expected duplicate signature diagnostic, got: {errors:?}"
+        );
+        assert!(!files.contains_key("Collide.cs"));
+    }
+
+    #[test]
+    fn trait_keyword_name_uses_unescaped_stem_and_reserved_name_is_rejected() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum TraitErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                #[allow(non_camel_case_types)]
+                pub trait event {
+                    fn ping(&self) -> Result<(), TraitErr>;
+                }
+
+                #[diplomat::attr(dotnet, rename = "RustHandle")]
+                pub trait ReservedTrait {
+                    fn ping(&self) -> Result<(), TraitErr>;
+                }
+            }
+        });
+
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("collides with a reserved .NET runtime helper name")),
+            "expected reserved name rejection, got: {errors:?}"
+        );
+        assert!(!files.contains_key("Trait_RustHandle.cs"));
+        assert!(!files.contains_key("RawDiplomatTraitStruct_RustHandle.cs"));
+        let iface = files.get("event.cs").expect("expected event.cs");
+        assert!(iface.contains("public interface @event"), "got:\n{iface}");
+        assert!(iface.contains("void Ping();"), "got:\n{iface}");
+        let glue = files
+            .get("Trait_event.cs")
+            .expect("expected Trait_event.cs");
+        assert!(
+            glue.contains("internal static class Trait_event"),
+            "got:\n{glue}"
+        );
+    }
+
+    #[test]
+    fn trait_rejects_disabled_types_slices_and_opaques() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum TraitErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                #[diplomat::attr(dotnet, disable)]
+                pub enum HiddenEnum {
+                    A,
+                }
+
+                #[diplomat::opaque]
+                pub struct Item;
+
+                pub trait UsesHidden {
+                    fn f(&self, e: HiddenEnum) -> Result<(), TraitErr>;
+                }
+
+                pub trait UsesSlice {
+                    fn f(&self, buf: &[u8]) -> Result<(), TraitErr>;
+                }
+
+                pub trait UsesOpaque {
+                    fn f(&self, item: Box<Item>) -> Result<(), TraitErr>;
+                }
+
+                pub trait ReturnsOption {
+                    fn f(&self) -> Result<DiplomatOption<i32>, TraitErr>;
+                }
+            }
+        });
+
+        assert!(
+            errors.iter().any(|e| e.contains("disabled enum")),
+            "expected disabled enum diagnostic, got: {errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .filter(|e| e.contains("unsupported parameter type"))
+                .count()
+                >= 2,
+            "expected slice and opaque parameter rejections, got: {errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("unsupported `Result` Ok type")),
+            "expected unsupported Ok return rejection, got: {errors:?}"
+        );
+        assert!(!files.contains_key("UsesHidden.cs"));
+        assert!(!files.contains_key("UsesSlice.cs"));
+        assert!(!files.contains_key("UsesOpaque.cs"));
+        assert!(!files.contains_key("ReturnsOption.cs"));
+    }
+
+    #[test]
+    fn mutable_slice_with_direct_or_stored_trait_is_rejected() {
+        let (_, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum TraitErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                pub trait Handler {
+                    fn ping(&self) -> Result<(), TraitErr>;
+                }
+
+                #[diplomat::opaque]
+                pub struct Direct;
+
+                impl Direct {
+                    pub fn run(buf: &[u8], h: impl Handler) {
+                        unimplemented!()
+                    }
+                }
+
+                #[diplomat::opaque]
+                pub struct Stored;
+
+                impl Stored {
+                    pub fn new(h: impl Handler + 'static) -> Box<Self> {
+                        unimplemented!()
+                    }
+                    pub fn feed(&self, buf: &[u8]) {
+                        unimplemented!()
+                    }
+                }
+            }
+        });
+
+        assert!(
+            errors.iter().filter(|e| e.contains("aliasing")).count() >= 2,
+            "expected aliasing rejections for direct and stored trait methods, got: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn trait_mixed_with_callback_and_write_methods_guard_handles() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum TraitErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                pub trait NonVoidTrait {
+                    fn compute(&self, x: i32) -> Result<i32, TraitErr>;
+                }
+
+                #[diplomat::opaque]
+                pub struct Runner;
+
+                impl Runner {
+                    pub fn mixed(
+                        cb: impl Fn() -> Result<(), TraitErr>,
+                        t: impl NonVoidTrait,
+                    ) -> Result<i32, TraitErr> {
+                        unimplemented!()
+                    }
+                    pub fn write_it(
+                        t: impl NonVoidTrait,
+                        w: &mut DiplomatWrite,
+                    ) -> Result<(), TraitErr> {
+                        unimplemented!()
+                    }
+                }
+            }
+        });
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        let glue = files
+            .get("Trait_NonVoidTrait.cs")
+            .expect("expected Trait_NonVoidTrait.cs");
+        assert!(
+            glue.contains("validateVoidMethods: false"),
+            "trait with no void methods should skip GetInterfaceMap reflection:\n{glue}"
+        );
+
+        let runner = files.get("Runner.cs").expect("expected Runner.cs");
+        for expected in [
+            "cbCallback = Callback_Runner_mixed_cb.Create(cb);",
+            "tTrait = Trait_NonVoidTrait.Create(t);",
+            "DiplomatCallback.IsPreEntryFailure(_diplomatEx)",
+            "cbCallback.Free();",
+            "Trait_NonVoidTrait.Free(ref tTrait);",
+            "DiplomatWrite writeable = new DiplomatWrite();",
+            "DiplomatTraitRuntime.IsPreEntryFailure(_diplomatEx)",
+        ] {
+            assert!(
+                runner.contains(expected),
+                "missing `{expected}` in:\n{runner}"
+            );
+        }
+        assert_eq!(
+            runner.matches("cbCallback.Free();").count(),
+            2,
+            "cbCallback must be freed on both trait-creation failure and pre-entry P/Invoke failure:\n{runner}"
+        );
+    }
+
+    #[test]
+    fn trait_rejects_duplicate_param_names_and_reserved_prefixes() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum TraitErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                #[diplomat::opaque]
+                pub struct Foo;
+
+                pub trait DupParams {
+                    fn f(&self, a_b: i32, aB: i32) -> Result<(), TraitErr>;
+                }
+
+                pub trait Read {
+                    fn read(&self) -> Result<(), TraitErr>;
+                }
+
+                pub trait RawFoo {
+                    fn f(&self) -> Result<(), TraitErr>;
+                }
+
+                pub trait TraitErrException {
+                    fn f(&self) -> Result<(), TraitErr>;
+                }
+
+                #[diplomat::attr(dotnet, rename = "Trait_Bad")]
+                pub trait BadPrefix {
+                    fn f(&self) -> Result<(), TraitErr>;
+                }
+
+                #[diplomat::attr(dotnet, rename = "traiterr")]
+                pub trait CaseCollision {
+                    fn f(&self) -> Result<(), TraitErr>;
+                }
+            }
+        });
+
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("duplicate C# parameter name")),
+            "expected duplicate parameter diagnostic, got: {errors:?}"
+        );
+        assert!(
+            errors.iter().any(|e| e.contains("CS0542")),
+            "expected enclosing-interface member name collision diagnostic, got: {errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("reserved .NET runtime helper name")),
+            "expected reserved prefix diagnostic, got: {errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .filter(|e| e.contains("collides with another generated .NET type name"))
+                .count()
+                >= 3,
+            "expected RawFoo, TraitErrException, and case-insensitive collisions, got: {errors:?}"
+        );
+        assert!(!files.contains_key("DupParams.cs"));
+        assert!(!files.contains_key("Read.cs"));
+        assert!(!files.contains_key("Trait_RawFoo.cs"));
+        assert!(!files.contains_key("TraitErrException.cs"));
+        assert!(!files.contains_key("Trait_Bad.cs"));
+        assert!(!files.contains_key("traiterr.cs"));
     }
 }

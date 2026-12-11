@@ -94,7 +94,7 @@ impl CallbackValue {
         }
     }
 
-    fn to_raw_expr(&self, expr: &str) -> String {
+    pub(super) fn to_raw_expr(&self, expr: &str) -> String {
         match self {
             Self::Struct { .. } => format!("{expr}.AsFFI()"),
             Self::Primitive(_) | Self::Enum { .. } => expr.to_string(),

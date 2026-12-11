@@ -319,6 +319,66 @@ Two static-analysis boundaries apply to that check:
   borrowing a mutable managed array (`&[u8]`/`&mut [u8]`/`&[u32]`/`&mut [u32]`): HIR cannot
   observe those hidden channels. Use an opaque buffer whenever a method may trigger a callback.
 
+## Traits
+
+A Rust `pub trait` in a bridge module becomes a `public interface` in C# (keeping the trait name
+verbatim, with `#[diplomat::rename]` and keyword escaping applied).
+
+```rust
+pub trait Handler {
+    fn compute(&self, x: i32) -> Result<i32, FFIError>;
+}
+
+#[diplomat::opaque]
+pub struct Runner;
+
+impl Runner {
+    pub fn run(h: impl Handler) -> Result<i32, FFIError> {
+        h.compute(21)
+    }
+}
+```
+
+```csharp
+sealed class MyHandler : Handler
+{
+    public int Compute(int x) => x * 2;
+}
+
+int fortyTwo = Runner.Run(new MyHandler());
+```
+
+Traits follow the same error and lifetime rules as callbacks:
+
+* Every trait method must return `Result<T, E>` where `E` is an enum with one
+  `#[diplomat::attr(auto, ffi_error)]` variant. Throwing `{E}Exception` with a valid variant
+  returns `Err(ex.Inner)`; throwing any other exception or returning an invalid enum value returns
+  `Err(E.{FfiVariant})` without terminating the process. On .NET Framework (`net48`),
+  CLR-reinjected `ThreadAbortException` cannot be suppressed by a normal `catch` block.
+* Traits are `!Send + !Sync`: each handle passed to Rust records `Thread.CurrentThread`, and
+  invoking a trait method from a different thread returns `Err(E.{FfiVariant})` without running
+  the C# implementation. This check protects the C# implementation itself; any Rust opaque holder
+  storing the trait remains subject to the caller-serialized access contract above, and its `Drop`
+  may release the `GCHandle` on the GC finalizer thread (`GCHandle.Free()` is thread-safe).
+* Passing the same C# class instance to Rust multiple times is safe — each call allocates an
+  independent `GCHandle` freed when Rust drops that trait object. Value types (`struct`s
+  implementing the interface) are rejected with `ArgumentException` to avoid silent boxing copies.
+* Do not disable individual methods on a trait for `.NET` (via `#[diplomat::attr(dotnet, disable)]`
+  or any `disable` attribute active on `.NET`): Rust's compiled VTable still includes every
+  declared slot, so disabling only part of a trait causes a VTable layout mismatch. Disable the
+  entire trait instead.
+* Supported trait method parameter types: supported primitives, enums, and non-zero-sized
+  by-value structs whose fields are supported primitives or enums (no nested structs). Supported
+  `Ok` return types: `()`, supported primitives, enums, and non-zero-sized by-value structs with
+  primitive or enum fields. Strings, slices, and opaques are rejected during generation for now.
+* Direct `async void` implementations of `void` trait methods are rejected with `ArgumentException`
+  before entering Rust (checked via `Type.GetInterfaceMap`; indirect calls to separate `async void`
+  helpers are not detected).
+* The same mutable managed-array aliasing rejection described under Callbacks applies to traits.
+  For stored `'static` traits, do not hold a strong reference to the Rust holder wrapper inside
+  the C# implementation unless the holder is `manually_disposable` and disposed explicitly to
+  break the cycle.
+
 ## Examples
 The best way to learn to use the .NET backend is to first understand Diplomat generally
 by reading this [book](../SUMMARY.md). Then look at the `example` and `feature_tests`

@@ -38,6 +38,7 @@ mod impl_struct;
 mod lower;
 mod method;
 mod opaque;
+pub(super) mod trait_def;
 
 use self::accessor::{AccessorInfo, PropertyInfo};
 use self::impl_struct::StructField;
@@ -73,6 +74,7 @@ pub(super) struct ItemGenContext<'ctx, 'tcx> {
     pub option_slice_registry: RefCell<HashSet<&'static str>>,
     pub option_struct_registry: RefCell<HashMap<String, fillable::DotnetOption>>,
     pub callback_struct_registry: RefCell<HashMap<String, DotnetCallback>>,
+    pub valid_traits: RefCell<HashMap<hir::TraitId, trait_def::LoweredTraitRef>>,
     pub store_graph: std::cell::OnceCell<method::StoreGraph>,
     pub callback_tainted_opaques: std::cell::OnceCell<std::collections::BTreeSet<hir::OpaqueId>>,
 }

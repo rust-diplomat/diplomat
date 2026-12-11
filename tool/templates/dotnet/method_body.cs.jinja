@@ -74,20 +74,29 @@
 {{ bi }}DiplomatWrite writeable = new DiplomatWrite();
 {{ bi }}try
 {{ bi }}{
-    {%- if method.inputs.has_callbacks() %}
+    {%- if method.inputs.has_guarded_handles() %}
         {%- for cb in method.inputs.callback_bindings %}
 {{ bi }}    DiplomatCallback {{ cb.local_name }} = default;
+        {%- endfor %}
+        {%- for tb in method.inputs.trait_bindings %}
+{{ bi }}    Raw.DiplomatTraitStruct_{{ tb.stem }} {{ tb.local_name }} = default;
         {%- endfor %}
 {{ bi }}    try
 {{ bi }}    {
         {%- for cb in method.inputs.callback_bindings %}
 {{ bi }}        {{ cb.local_name }} = {{ cb.create_expr }};
         {%- endfor %}
+        {%- for tb in method.inputs.trait_bindings %}
+{{ bi }}        {{ tb.local_name }} = {{ tb.create_expr }};
+        {%- endfor %}
 {{ bi }}    }
 {{ bi }}    catch
 {{ bi }}    {
         {%- for cb in method.inputs.callback_bindings %}
 {{ bi }}        {{ cb.local_name }}.Free();
+        {%- endfor %}
+        {%- for tb in method.inputs.trait_bindings %}
+{{ bi }}        Trait_{{ tb.stem }}.Free(ref {{ tb.local_name }});
         {%- endfor %}
 {{ bi }}        throw;
 {{ bi }}    }
@@ -97,10 +106,13 @@
 {{ bi }}    {
 {{ bi }}        {{ method.inputs.result_local }} = Raw.{{ name }}.{{ method.name }}({{ method.raw_call_args_with_writer() }});
 {{ bi }}    }
-{{ bi }}    catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+{{ bi }}    catch (Exception _diplomatEx) when ({{ method.inputs.pre_entry_failure_expr() }})
 {{ bi }}    {
             {%- for cb in method.inputs.callback_bindings %}
 {{ bi }}        {{ cb.local_name }}.Free();
+            {%- endfor %}
+            {%- for tb in method.inputs.trait_bindings %}
+{{ bi }}        Trait_{{ tb.stem }}.Free(ref {{ tb.local_name }});
             {%- endfor %}
 {{ bi }}        throw;
 {{ bi }}    }
@@ -116,10 +128,13 @@
 {{ bi }}    {
 {{ bi }}        Raw.{{ name }}.{{ method.name }}({{ method.raw_call_args_with_writer() }});
 {{ bi }}    }
-{{ bi }}    catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+{{ bi }}    catch (Exception _diplomatEx) when ({{ method.inputs.pre_entry_failure_expr() }})
 {{ bi }}    {
             {%- for cb in method.inputs.callback_bindings %}
 {{ bi }}        {{ cb.local_name }}.Free();
+            {%- endfor %}
+            {%- for tb in method.inputs.trait_bindings %}
+{{ bi }}        Trait_{{ tb.stem }}.Free(ref {{ tb.local_name }});
             {%- endfor %}
 {{ bi }}        throw;
 {{ bi }}    }
@@ -149,20 +164,29 @@
 {{ bi }}    writeable.Dispose();
 {{ bi }}}
 {%- else %}
-{%- if method.inputs.has_callbacks() %}
+{%- if method.inputs.has_guarded_handles() %}
 {%- for cb in method.inputs.callback_bindings %}
 {{ bi }}DiplomatCallback {{ cb.local_name }} = default;
+{%- endfor %}
+{%- for tb in method.inputs.trait_bindings %}
+{{ bi }}Raw.DiplomatTraitStruct_{{ tb.stem }} {{ tb.local_name }} = default;
 {%- endfor %}
 {{ bi }}try
 {{ bi }}{
 {%- for cb in method.inputs.callback_bindings %}
 {{ bi }}    {{ cb.local_name }} = {{ cb.create_expr }};
 {%- endfor %}
+{%- for tb in method.inputs.trait_bindings %}
+{{ bi }}    {{ tb.local_name }} = {{ tb.create_expr }};
+{%- endfor %}
 {{ bi }}}
 {{ bi }}catch
 {{ bi }}{
 {%- for cb in method.inputs.callback_bindings %}
 {{ bi }}    {{ cb.local_name }}.Free();
+{%- endfor %}
+{%- for tb in method.inputs.trait_bindings %}
+{{ bi }}    Trait_{{ tb.stem }}.Free(ref {{ tb.local_name }});
 {%- endfor %}
 {{ bi }}    throw;
 {{ bi }}}
@@ -172,10 +196,13 @@
 {{ bi }}{
 {{ bi }}    {{ method.inputs.result_local }} = {{ method.raw_call_expr(name) }};
 {{ bi }}}
-{{ bi }}catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+{{ bi }}catch (Exception _diplomatEx) when ({{ method.inputs.pre_entry_failure_expr() }})
 {{ bi }}{
 {%- for cb in method.inputs.callback_bindings %}
 {{ bi }}    {{ cb.local_name }}.Free();
+{%- endfor %}
+{%- for tb in method.inputs.trait_bindings %}
+{{ bi }}    Trait_{{ tb.stem }}.Free(ref {{ tb.local_name }});
 {%- endfor %}
 {{ bi }}    throw;
 {{ bi }}}
@@ -192,10 +219,13 @@
 {{ bi }}{
 {{ bi }}    {{ method.raw_call_statement(name) }}
 {{ bi }}}
-{{ bi }}catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+{{ bi }}catch (Exception _diplomatEx) when ({{ method.inputs.pre_entry_failure_expr() }})
 {{ bi }}{
 {%- for cb in method.inputs.callback_bindings %}
 {{ bi }}    {{ cb.local_name }}.Free();
+{%- endfor %}
+{%- for tb in method.inputs.trait_bindings %}
+{{ bi }}    Trait_{{ tb.stem }}.Free(ref {{ tb.local_name }});
 {%- endfor %}
 {{ bi }}    throw;
 {{ bi }}}
@@ -208,10 +238,13 @@
 {{ bi }}{
 {{ bi }}    {{ method.inputs.result_local }} = {{ method.raw_call_expr(name) }};
 {{ bi }}}
-{{ bi }}catch (Exception _diplomatEx) when (DiplomatCallback.IsPreEntryFailure(_diplomatEx))
+{{ bi }}catch (Exception _diplomatEx) when ({{ method.inputs.pre_entry_failure_expr() }})
 {{ bi }}{
 {%- for cb in method.inputs.callback_bindings %}
 {{ bi }}    {{ cb.local_name }}.Free();
+{%- endfor %}
+{%- for tb in method.inputs.trait_bindings %}
+{{ bi }}    Trait_{{ tb.stem }}.Free(ref {{ tb.local_name }});
 {%- endfor %}
 {{ bi }}    throw;
 {{ bi }}}
