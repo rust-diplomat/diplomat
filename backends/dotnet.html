@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d8f20176.js";
+            window.path_to_searchindex_js = "../searchindex-f7aac6e7.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-548185b0.js"></script>
@@ -456,6 +456,62 @@ shared <code>&amp;T</code> parameter or through a Rust <code>static</code>/<code
 borrowing a mutable managed array (<code>&amp;[u8]</code>/<code>&amp;mut [u8]</code>/<code>&amp;[u32]</code>/<code>&amp;mut [u32]</code>): HIR cannot
 observe those hidden channels. Use an opaque buffer whenever a method may trigger a callback.</li>
 </ul>
+<h2 id="traits"><a class="header" href="#traits">Traits</a></h2>
+<p>A Rust <code>pub trait</code> in a bridge module becomes a <code>public interface</code> in C# (keeping the trait name
+verbatim, with <code>#[diplomat::rename]</code> and keyword escaping applied).</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>pub trait Handler {
+    fn compute(&amp;self, x: i32) -&gt; Result&lt;i32, FFIError&gt;;
+}
+
+#[diplomat::opaque]
+pub struct Runner;
+
+impl Runner {
+    pub fn run(h: impl Handler) -&gt; Result&lt;i32, FFIError&gt; {
+        h.compute(21)
+    }
+}
+<span class="boring">}</span></code></pre>
+<pre><code class="language-csharp">sealed class MyHandler : Handler
+{
+    public int Compute(int x) =&gt; x * 2;
+}
+
+int fortyTwo = Runner.Run(new MyHandler());
+</code></pre>
+<p>Traits follow the same error and lifetime rules as callbacks:</p>
+<ul>
+<li>Every trait method must return <code>Result&lt;T, E&gt;</code> where <code>E</code> is an enum with one
+<code>#[diplomat::attr(auto, ffi_error)]</code> variant. Throwing <code>{E}Exception</code> with a valid variant
+returns <code>Err(ex.Inner)</code>; throwing any other exception or returning an invalid enum value returns
+<code>Err(E.{FfiVariant})</code> without terminating the process. On .NET Framework (<code>net48</code>),
+CLR-reinjected <code>ThreadAbortException</code> cannot be suppressed by a normal <code>catch</code> block.</li>
+<li>Traits are <code>!Send + !Sync</code>: each handle passed to Rust records <code>Thread.CurrentThread</code>, and
+invoking a trait method from a different thread returns <code>Err(E.{FfiVariant})</code> without running
+the C# implementation. This check protects the C# implementation itself; any Rust opaque holder
+storing the trait remains subject to the caller-serialized access contract above, and its <code>Drop</code>
+may release the <code>GCHandle</code> on the GC finalizer thread (<code>GCHandle.Free()</code> is thread-safe).</li>
+<li>Passing the same C# class instance to Rust multiple times is safe — each call allocates an
+independent <code>GCHandle</code> freed when Rust drops that trait object. Value types (<code>struct</code>s
+implementing the interface) are rejected with <code>ArgumentException</code> to avoid silent boxing copies.</li>
+<li>Do not disable individual methods on a trait for <code>.NET</code> (via <code>#[diplomat::attr(dotnet, disable)]</code>
+or any <code>disable</code> attribute active on <code>.NET</code>): Rust’s compiled VTable still includes every
+declared slot, so disabling only part of a trait causes a VTable layout mismatch. Disable the
+entire trait instead.</li>
+<li>Supported trait method parameter types: supported primitives, enums, and non-zero-sized
+by-value structs whose fields are supported primitives or enums (no nested structs). Supported
+<code>Ok</code> return types: <code>()</code>, supported primitives, enums, and non-zero-sized by-value structs with
+primitive or enum fields. Strings, slices, and opaques are rejected during generation for now.</li>
+<li>Direct <code>async void</code> implementations of <code>void</code> trait methods are rejected with <code>ArgumentException</code>
+before entering Rust (checked via <code>Type.GetInterfaceMap</code>; indirect calls to separate <code>async void</code>
+helpers are not detected).</li>
+<li>The same mutable managed-array aliasing rejection described under Callbacks applies to traits.
+For stored <code>'static</code> traits, do not hold a strong reference to the Rust holder wrapper inside
+the C# implementation unless the holder is <code>manually_disposable</code> and disposed explicitly to
+break the cycle.</li>
+</ul>
 <h2 id="examples"><a class="header" href="#examples">Examples</a></h2>
 <p>The best way to learn to use the .NET backend is to first understand Diplomat generally
 by reading this <a href="../SUMMARY.html">book</a>. Then look at the <code>example</code> and <code>feature_tests</code>
@@ -539,7 +595,7 @@ directories in the Diplomat project.</p>
 <p><input disabled="" type="checkbox" checked=""> <a href="../types/callbacks.html">Callbacks</a></p>
 </li>
 <li>
-<p><input disabled="" type="checkbox"> <a href="../types/traits.html">Traits</a></p>
+<p><input disabled="" type="checkbox" checked=""> <a href="../types/traits.html">Traits</a></p>
 </li>
 <li>
 <p><input disabled="" type="checkbox"> Custom Errors</p>
