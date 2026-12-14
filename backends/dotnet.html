@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-730510c1.js";
+            window.path_to_searchindex_js = "../searchindex-b2b3eeac.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-548185b0.js"></script>
@@ -371,8 +371,8 @@ read-only access instead. Producing an independent <code>T[]</code> is a separat
 (<code>Box&lt;str&gt;</code>, <code>Box&lt;[T]&gt;</code> for <code>T</code> other than <code>u8</code>) and <code>&amp;[&amp;str]</code> (<code>&amp;[DiplomatUnvalidatedUtf8Slice]</code>)
 parameters aren’t supported yet.</p>
 <h2 id="callbacks"><a class="header" href="#callbacks">Callbacks</a></h2>
-<p>An <code>impl Fn</code> or <code>impl FnMut</code> parameter becomes a delegate: <code>Action&lt;...&gt;</code> when the callback
-returns <code>Result&lt;(), E&gt;</code>, <code>Func&lt;..., T&gt;</code> when it returns <code>Result&lt;T, E&gt;</code>.</p>
+<p>An <code>impl Fn</code> or <code>impl FnMut</code> parameter becomes a delegate: <code>Func&lt;..., DiplomatVoid&gt;</code> when the
+callback returns <code>Result&lt;(), E&gt;</code>, <code>Func&lt;..., T&gt;</code> when it returns <code>Result&lt;T, E&gt;</code>.</p>
 <pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
 </span><span class="boring">fn main() {
 </span>pub enum CallbackError {
@@ -411,18 +411,23 @@ struct. Borrowed opaques and other shapes are rejected during generation, so dis
 decoding), <code>ReadOnlySpan&lt;byte&gt;</code> for <code>&amp;[u8]</code> and <code>&amp;DiplomatUnvalidatedUtf8</code>, <code>ReadOnlySpan&lt;char&gt;</code>
 for <code>&amp;DiplomatUnvalidatedUtf16</code>, and <code>ReadOnlySpan&lt;ushort&gt;</code> / <code>ReadOnlySpan&lt;uint&gt;</code> for <code>&amp;[u16]</code>
 / <code>&amp;[u32]</code>. The view is valid only until the callback returns; to keep the data, copy it yourself
-with <code>ToArray()</code> or <code>ToString()</code>. <code>Action</code> and <code>Func</code> cannot take a <code>ref struct</code>, so such a
-callback gets its own delegate type, nested in the type that declares the method and named after
-the method and the parameter:</p>
+with <code>ToArray()</code> or <code>ToString()</code>. Because <code>Func</code> does not allow <code>ref struct</code> type arguments on
+target frameworks before .NET 9 / C# 13 (such as <code>net8.0</code> and <code>net48</code>), such a callback gets its
+own delegate type, nested in the type that declares the method and named after the method and the
+parameter:</p>
 <pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
 </span><span class="boring">fn main() {
 </span>impl Reader {
     pub fn read(&amp;self, on_chunk: impl Fn(&amp;[u8]) -&gt; Result&lt;(), CallbackError&gt;) { ... }
 }
 <span class="boring">}</span></code></pre>
-<pre><code class="language-csharp">public delegate void ReadOnChunkCallback(ReadOnlySpan&lt;byte&gt; arg0);  // inside Reader
+<pre><code class="language-csharp">public delegate DiplomatVoid ReadOnChunkCallback(ReadOnlySpan&lt;byte&gt; arg0);  // inside Reader
 
-reader.Read(chunk =&gt; total += chunk.Length);
+reader.Read(chunk =&gt;
+{
+    total += chunk.Length;
+    return default;
+});
 </code></pre>
 <p>The delegate stays alive for as long as Rust holds the callback, and is released when Rust
 drops it: at the end of the call for a plain <code>impl Fn</code>, or when the Rust value that stored a
@@ -432,10 +437,14 @@ drops it: at the end of the call for a plain <code>impl Fn</code>, or when the R
 alive forever, because the delegate is only released by the wrapper’s own cleanup. Don’t
 capture the holder in its own callback.</li>
 <li>Rust runs a callback synchronously while the native call is in progress (<code>DiplomatCallback</code> is
-<code>!Send</code>, so stored callbacks run on whichever thread invokes the holder method). Passing a direct
-<code>async void</code> delegate (such as <code>async () =&gt; await ...</code> or a multicast delegate containing one)
-is rejected with <code>ArgumentException</code> before entering Rust; calling an <code>async void</code> helper
-indirectly from a synchronous lambda is not detected. The borrow rules above still apply inside a
+<code>!Send</code>, so stored callbacks run on whichever thread invokes the holder method). To catch
+accidental direct <code>async</code> callbacks at compile time with zero reflection (keeping bindings
+NativeAOT/trimming friendly), <code>Result&lt;(), E&gt;</code> callbacks map to <code>Func&lt;..., DiplomatVoid&gt;</code> instead
+of <code>Action&lt;...&gt;</code>, so C# rejects <code>async () =&gt; await ...</code> (<code>CS4010</code>) and expression-bodied <code>Task</code>
+returns (<code>() =&gt; SaveAsync()</code>, <code>CS0029</code>) at compile time. Return <code>default</code> from unit callbacks;
+do not invoke separate <code>async void</code> helpers or discard tasks inside a block expecting Rust to
+wait for them. Regular C#-to-Rust <code>Result&lt;(), E&gt;</code> methods still return <code>void</code>. The borrow rules
+above still apply inside a
 callback: re-entering a value in the middle of a <code>&amp;mut self</code> call throws
 <code>InvalidOperationException</code>, which is caught and returned to Rust as the <code>ffi_error</code> variant
 rather than crashing the process.</li>
@@ -514,9 +523,13 @@ example, do not share non-thread-safe <code>Rc</code> state with Rust). Supporte
 <code>Ok</code> return types: <code>()</code>, supported primitives, enums, and non-zero-sized by-value structs with
 primitive or enum fields. Mutable slices, owned slices, other slice element types, and borrowed
 opaques (<code>&amp;T</code> / <code>&amp;mut T</code>) are rejected during generation.</li>
-<li>Direct <code>async void</code> implementations of <code>void</code> trait methods are rejected with <code>ArgumentException</code>
-before entering Rust (checked via <code>Type.GetInterfaceMap</code>; indirect calls to separate <code>async void</code>
-helpers are not detected).</li>
+<li>Trait methods returning <code>Result&lt;(), E&gt;</code> map to <code>DiplomatVoid</code> instead of <code>void</code> (return
+<code>default;</code>). Using a concrete marker struct instead of <code>void</code> catches direct <code>async</code>
+implementations (<code>async DiplomatVoid M()</code>, <code>CS1983</code>) and expression-bodied <code>Task</code> returns
+(<code>=&gt; SaveAsync()</code>, <code>CS0029</code>) at compile time with zero reflection — preventing Rust from resuming
+mid-block with <code>Ok(())</code> when a direct <code>async void</code> method suspends. Indirect calls to separate
+<code>async void</code> helpers or tasks explicitly started inside a synchronous body remain the
+implementation’s responsibility. Regular C#-to-Rust methods still return <code>void</code>.</li>
 <li>The same mutable managed-array aliasing rejection described under Callbacks applies to traits.
 For stored <code>'static</code> traits, do not hold a strong reference to the Rust holder wrapper inside
 the C# implementation unless the holder is <code>manually_disposable</code> and disposed explicitly to
