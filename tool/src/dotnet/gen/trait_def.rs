@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use askama::Template;
 use diplomat_core::hir::{self, ReturnableStructDef, TraitDef, TraitId};
 
-use super::callback::{enum_valid_expr, CallbackValue};
+use super::callback::{enum_valid_expr, CallbackValue, OwnedOpaqueParam};
 use super::fillable::{DotnetErrorType, DotnetResult};
 use super::method::DotnetReturnType;
 use super::ItemGenContext;
@@ -117,6 +117,7 @@ struct DotnetTraitParam {
     raw_decl: String,
     managed_expr: String,
     needs_unsafe: bool,
+    owned_opaque: Option<OwnedOpaqueParam>,
 }
 
 impl DotnetTraitMethod {
@@ -124,6 +125,13 @@ impl DotnetTraitMethod {
         self.params
             .iter()
             .map(|p| format!(", {}", p.raw_decl))
+            .collect()
+    }
+
+    fn owned_opaques(&self) -> Vec<&OwnedOpaqueParam> {
+        self.params
+            .iter()
+            .filter_map(|p| p.owned_opaque.as_ref())
             .collect()
     }
 
@@ -336,6 +344,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             }
             let context = format!("trait method `{trait_name}::{rust_name}` parameter");
             let mut param_needs_unsafe = false;
+            let mut owned_opaque = None;
             let (iface_ty, raw_decl, managed_expr) = match &param.ty {
                 hir::Type::Primitive(p) => {
                     let primitive = self.lower_primitive(p)?;
@@ -386,23 +395,39 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                     param_needs_unsafe = true;
                     (iface_ty, format!("{raw} {raw_name}"), managed_expr)
                 }
+                hir::Type::Opaque(path) if path.is_owned() => {
+                    let managed_var = format!("_diplomatManagedArg{index}");
+                    let (iface_ty, raw_decl, owned) = self.lower_owned_opaque_callback_param(
+                        path,
+                        raw_name,
+                        managed_var.clone(),
+                        format!("_diplomatRawArg{index}"),
+                        &format!("trait method `{trait_name}::{rust_name}`"),
+                    )?;
+                    owned_opaque = Some(owned);
+                    param_needs_unsafe = true;
+                    (iface_ty, raw_decl, managed_var)
+                }
                 other => {
                     self.errors.push_error(format!(
                         "[.NET backend] trait method `{trait_name}::{rust_name}` takes \
                          unsupported parameter type `{other:?}`; only primitives, enums, \
-                         non-zero-sized by-value structs, borrowed strings, and immutable \
-                         `&[u8]`/`&[u16]`/`&[u32]` slices are supported"
+                         non-zero-sized by-value structs, borrowed strings, immutable \
+                         `&[u8]`/`&[u16]`/`&[u32]` slices, and owned opaques (`Box<T>` / \
+                         `Option<Box<T>>`) are supported"
                     ));
                     return None;
                 }
             };
 
-            signature_param_types.push(iface_ty.clone());
+            // Nullable reference annotations (`T` vs `T?`) share one CLR overload signature (CS0111).
+            signature_param_types.push(iface_ty.trim_end_matches('?').to_string());
             interface_params.push(format!("{iface_ty} {iface_param_name}"));
             params.push(DotnetTraitParam {
                 raw_decl,
                 managed_expr,
                 needs_unsafe: param_needs_unsafe,
+                owned_opaque,
             });
         }
 

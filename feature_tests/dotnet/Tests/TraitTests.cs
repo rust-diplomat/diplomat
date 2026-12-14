@@ -507,4 +507,132 @@ public class TraitTests
         Assert.Equal(FFIError.Ffi, boom.Inner);
         Assert.Equal(0, boomImpl.SlicesCalls);
     }
+
+    private sealed class OwnedOpaqueTraitImpl : DotnetOwnedOpaqueTrait
+    {
+        public string? LastLabel;
+        public int Calls;
+        public Func<TraitOwnedProbe, int>? OnSingleFn;
+        public Func<TraitOwnedProbe, TraitOwnedProbe?, int>? OnMixedFn;
+
+        public int OnSingle(TraitOwnedProbe item)
+        {
+            Calls++;
+            return OnSingleFn?.Invoke(item) ?? item.Tag();
+        }
+
+        public int OnMixed(DiplomatUtf8Span label, TraitOwnedProbe first, TraitOwnedProbe? second)
+        {
+            Calls++;
+            LastLabel = label.ToString();
+            return OnMixedFn?.Invoke(first, second) ?? (first.Tag() + (second?.Tag() ?? 0));
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (int SingleResult, int BothResult, int NoneResult, string? Label, TraitOwnedProbe Retained) RunOwnedOpaqueCases()
+    {
+        var impl = new OwnedOpaqueTraitImpl();
+        int single = DotnetTraitRunner.RunOwnedOpaqueSingle(impl);
+        int both = DotnetTraitRunner.RunOwnedOpaqueMixed(impl, withSecond: true);
+        TraitOwnedProbe? retained = null;
+        var retainImpl = new OwnedOpaqueTraitImpl
+        {
+            OnMixedFn = (first, second) =>
+            {
+                retained = first;
+                return first.Tag() + (second?.Tag() ?? 0);
+            },
+        };
+        int none = DotnetTraitRunner.RunOwnedOpaqueMixed(retainImpl, withSecond: false);
+        return (single, both, none, impl.LastLabel, retained!);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void RunThrowingOwnedOpaqueCase()
+    {
+        var userErrImpl = new OwnedOpaqueTraitImpl
+        {
+            OnMixedFn = (_, _) => throw new FFIErrorException(FFIError.User),
+        };
+        FFIErrorException userEx = Assert.Throws<FFIErrorException>(() =>
+            DotnetTraitRunner.RunOwnedOpaqueMixed(userErrImpl, withSecond: true));
+        Assert.Equal(FFIError.User, userEx.Inner);
+
+        var boomImpl = new OwnedOpaqueTraitImpl
+        {
+            OnSingleFn = _ => throw new InvalidOperationException("owned-opaque-boom"),
+        };
+        FFIErrorException boomEx = Assert.Throws<FFIErrorException>(() =>
+            DotnetTraitRunner.RunOwnedOpaqueSingle(boomImpl));
+        Assert.Equal(FFIError.Ffi, boomEx.Inner);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void VerifyRetainedOwnedOpaqueProbe()
+    {
+        var (single, both, none, label, retained) = RunOwnedOpaqueCases();
+        Assert.Equal(42, single);
+        Assert.Equal(42, both);
+        Assert.Equal(7, none);
+        Assert.Equal("owned", label);
+
+        // The retained probe stays alive past the trait call while unretained ones are collected.
+        TestGc.ForceUntil(() => TraitOwnedProbe.LiveCount() == 1);
+        Assert.Equal((nuint)1, TraitOwnedProbe.LiveCount());
+        Assert.Equal(7, retained.Tag());
+        GC.KeepAlive(retained);
+    }
+
+    [Fact]
+    public void Trait_OwnedOpaqueParams_TransferOwnershipAndDropCleanly()
+    {
+        TestGc.ForceUntil(() => TraitOwnedProbe.LiveCount() == 0);
+        Assert.Equal((nuint)0, TraitOwnedProbe.LiveCount());
+
+        VerifyRetainedOwnedOpaqueProbe();
+        TestGc.ForceUntil(() => TraitOwnedProbe.LiveCount() == 0);
+        Assert.Equal((nuint)0, TraitOwnedProbe.LiveCount());
+
+        // Throwing inside the trait after receiving owned opaques must not leak them.
+        RunThrowingOwnedOpaqueCase();
+        TestGc.ForceUntil(() => TraitOwnedProbe.LiveCount() == 0);
+        Assert.Equal((nuint)0, TraitOwnedProbe.LiveCount());
+    }
+
+    [Fact]
+    public void StoredTrait_OwnedOpaqueParams_WrongThreadDestroysImmediatelyWithoutLeak()
+    {
+        TestGc.ForceUntil(() => TraitOwnedProbe.LiveCount() == 0);
+
+        var impl = new OwnedOpaqueTraitImpl();
+        var holder = StoredOwnedOpaqueTraitHolder.New(impl);
+        Assert.Equal(35, holder.CallMixed(withSecond: true));
+        Assert.Equal(1, impl.Calls);
+        TestGc.ForceUntil(() => TraitOwnedProbe.LiveCount() == 0);
+
+        Exception? crossThreadCaught = null;
+        nuint liveRightAfterCrossThreadCall = 999;
+        var worker = new Thread(() =>
+        {
+            try
+            {
+                holder.CallMixed(withSecond: true);
+            }
+            catch (Exception ex)
+            {
+                crossThreadCaught = ex;
+            }
+            liveRightAfterCrossThreadCall = TraitOwnedProbe.LiveCount();
+        });
+        worker.Start();
+        worker.Join();
+
+        FFIErrorException crossThreadEx = Assert.IsType<FFIErrorException>(crossThreadCaught);
+        Assert.Equal(FFIError.Ffi, crossThreadEx.Inner);
+        // C# method did not run, and both Box<TraitOwnedProbe> were destroyed immediately before GC.
+        Assert.Equal(1, impl.Calls);
+        Assert.Equal((nuint)0, liveRightAfterCrossThreadCall);
+        GC.KeepAlive(holder);
+    }
 }

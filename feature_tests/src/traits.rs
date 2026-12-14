@@ -1,3 +1,13 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static LIVE_TRAIT_OWNED_PROBES: AtomicUsize = AtomicUsize::new(0);
+
+impl Drop for ffi::TraitOwnedProbe {
+    fn drop(&mut self) {
+        LIVE_TRAIT_OWNED_PROBES.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 #[diplomat::bridge]
 mod ffi {
     use crate::callbacks::ffi::FFIError;
@@ -120,6 +130,56 @@ mod ffi {
 
     #[diplomat::attr(not(dotnet), disable)]
     #[diplomat::opaque]
+    pub struct TraitOwnedProbe(i32);
+
+    impl TraitOwnedProbe {
+        pub fn tag(&self) -> i32 {
+            self.0
+        }
+
+        pub fn live_count() -> usize {
+            super::LIVE_TRAIT_OWNED_PROBES.load(super::Ordering::SeqCst)
+        }
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    pub trait DotnetOwnedOpaqueTrait {
+        fn on_single(&self, item: Box<TraitOwnedProbe>) -> Result<i32, FFIError>;
+        fn on_mixed(
+            &self,
+            label: &str,
+            first: Box<TraitOwnedProbe>,
+            second: Option<Box<TraitOwnedProbe>>,
+        ) -> Result<i32, FFIError>;
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    #[diplomat::opaque]
+    pub struct StoredOwnedOpaqueTraitHolder {
+        held: Box<dyn DotnetOwnedOpaqueTrait>,
+    }
+
+    impl StoredOwnedOpaqueTraitHolder {
+        #[diplomat::attr(auto, constructor)]
+        pub fn new(t: impl DotnetOwnedOpaqueTrait + 'static) -> Box<Self> {
+            Box::new(Self { held: Box::new(t) })
+        }
+
+        pub fn call_mixed(&self, with_second: bool) -> Result<i32, FFIError> {
+            super::LIVE_TRAIT_OWNED_PROBES.fetch_add(1, super::Ordering::SeqCst);
+            let first = Box::new(TraitOwnedProbe(10));
+            let second = if with_second {
+                super::LIVE_TRAIT_OWNED_PROBES.fetch_add(1, super::Ordering::SeqCst);
+                Some(Box::new(TraitOwnedProbe(25)))
+            } else {
+                None
+            };
+            self.held.on_mixed("stored", first, second)
+        }
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    #[diplomat::opaque]
     pub struct StoredTraitHolder {
         held: Box<dyn StoredDotnetTrait>,
     }
@@ -193,6 +253,26 @@ mod ffi {
                     &utf16,
                 )
             }
+        }
+
+        pub fn run_owned_opaque_single(t: impl DotnetOwnedOpaqueTrait) -> Result<i32, FFIError> {
+            super::LIVE_TRAIT_OWNED_PROBES.fetch_add(1, super::Ordering::SeqCst);
+            t.on_single(Box::new(TraitOwnedProbe(42)))
+        }
+
+        pub fn run_owned_opaque_mixed(
+            t: impl DotnetOwnedOpaqueTrait,
+            with_second: bool,
+        ) -> Result<i32, FFIError> {
+            super::LIVE_TRAIT_OWNED_PROBES.fetch_add(1, super::Ordering::SeqCst);
+            let first = Box::new(TraitOwnedProbe(7));
+            let second = if with_second {
+                super::LIVE_TRAIT_OWNED_PROBES.fetch_add(1, super::Ordering::SeqCst);
+                Some(Box::new(TraitOwnedProbe(35)))
+            } else {
+                None
+            };
+            t.on_mixed("owned", first, second)
         }
     }
 }

@@ -3555,6 +3555,51 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         }
     }
 
+    pub(super) fn lower_owned_opaque_callback_param(
+        &self,
+        path: &hir::OpaquePath<hir::Optional, hir::MaybeOwn>,
+        raw_name: String,
+        managed_var: String,
+        raw_var: String,
+        context: &str,
+    ) -> Option<(String, String, OwnedOpaqueParam)> {
+        let opaque_def = path.resolve(self.tcx);
+        let ty = self.opaque_name(path);
+        if opaque_def.attrs.disable {
+            self.errors.push_error(format!(
+                "[.NET backend] {context} references disabled opaque `{ty}`"
+            ));
+            return None;
+        }
+        if path
+            .lifetimes
+            .lifetimes()
+            .any(|l| !matches!(l, hir::MaybeStatic::Static))
+        {
+            self.errors.push_error(format!(
+                "[.NET backend] {context} takes owned opaque `{ty}` carrying a non-`'static` \
+                 borrow; C# owns the wrapper past the call return so the inner borrow cannot be \
+                 kept valid"
+            ));
+            return None;
+        }
+        let raw_decl = format!("Raw.{ty}* {raw_name}");
+        let is_optional = path.is_optional();
+        let managed_ty = if is_optional {
+            format!("{ty}?")
+        } else {
+            ty.clone()
+        };
+        let owned = OwnedOpaqueParam {
+            wrapper_type: ty,
+            managed_var,
+            raw_var,
+            raw_name,
+            is_optional,
+        };
+        Some((managed_ty, raw_decl, owned))
+    }
+
     fn lower_callback_value(
         &self,
         ty: &hir::Type<hir::InputOnly>,
@@ -3729,41 +3774,15 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                     (delegate_arg, format!("{raw} {name}"), managed_expr)
                 }
                 hir::Type::Opaque(path) if path.is_owned() => {
-                    let opaque_def = path.resolve(self.tcx);
-                    let ty = self.opaque_name(path);
-                    if opaque_def.attrs.disable {
-                        self.errors.push_error(format!(
-                            "[.NET backend] callback `{arg_name}` references disabled opaque `{ty}`"
-                        ));
-                        return None;
-                    }
-                    if path
-                        .lifetimes
-                        .lifetimes()
-                        .any(|l| !matches!(l, hir::MaybeStatic::Static))
-                    {
-                        self.errors.push_error(format!(
-                            "[.NET backend] callback `{arg_name}` takes owned opaque `{ty}` \
-                             carrying a non-`'static` borrow; C# owns the wrapper past the \
-                             callback return so the inner borrow cannot be kept valid"
-                        ));
-                        return None;
-                    }
-                    let raw_decl = format!("Raw.{ty}* {name}");
-                    let is_optional = path.is_optional();
-                    let delegate_arg = if is_optional {
-                        format!("{ty}?")
-                    } else {
-                        ty.clone()
-                    };
                     let managed_var = format!("managedArg{index}");
-                    owned_opaque = Some(OwnedOpaqueParam {
-                        wrapper_type: ty,
-                        managed_var: managed_var.clone(),
-                        raw_var: format!("rawArg{index}"),
-                        raw_name: name,
-                        is_optional,
-                    });
+                    let (delegate_arg, raw_decl, owned) = self.lower_owned_opaque_callback_param(
+                        path,
+                        name,
+                        managed_var.clone(),
+                        format!("rawArg{index}"),
+                        &format!("callback `{arg_name}`"),
+                    )?;
+                    owned_opaque = Some(owned);
                     (delegate_arg, raw_decl, managed_var)
                 }
                 other => {

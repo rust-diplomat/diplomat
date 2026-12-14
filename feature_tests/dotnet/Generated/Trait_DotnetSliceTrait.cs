@@ -12,14 +12,14 @@ namespace Somelib.Diplomat;
 internal static unsafe class Trait_DotnetSliceTrait
 {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate Raw.DiplomatResultBoolFFIError Run_on_slices(IntPtr _diplomatData, DiplomatSliceU8 _diplomatArg0, DiplomatSliceU16 _diplomatArg1, DiplomatSliceU32 _diplomatArg2, DiplomatSliceU8 _diplomatArg3, DiplomatSliceU8 _diplomatArg4, DiplomatSliceU16 _diplomatArg5);
+    private delegate Raw.DiplomatResultBoolFFIError _DiplomatRun_on_slices(IntPtr _diplomatData, DiplomatSliceU8 _diplomatArg0, DiplomatSliceU16 _diplomatArg1, DiplomatSliceU32 _diplomatArg2, DiplomatSliceU8 _diplomatArg3, DiplomatSliceU8 _diplomatArg4, DiplomatSliceU16 _diplomatArg5);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate Raw.DiplomatResultVoidFFIError Run_on_void_span(IntPtr _diplomatData, DiplomatSliceU8 _diplomatArg0, DiplomatSliceU8 _diplomatArg1);
+    private delegate Raw.DiplomatResultVoidFFIError _DiplomatRun_on_void_span(IntPtr _diplomatData, DiplomatSliceU8 _diplomatArg0, DiplomatSliceU8 _diplomatArg1);
 
     // Rust calls through these function pointers for as long as it holds a
     // trait object, so the delegates behind them stay rooted for the process.
-    private static readonly Run_on_slices s_run_on_slices = Invoke_on_slices;
-    private static readonly Run_on_void_span s_run_on_void_span = Invoke_on_void_span;
+    private static readonly _DiplomatRun_on_slices s_run_on_slices = Invoke_on_slices;
+    private static readonly _DiplomatRun_on_void_span s_run_on_void_span = Invoke_on_void_span;
 
     private static readonly Raw.DiplomatTraitStruct_DotnetSliceTrait.VTable s_vtable = new Raw.DiplomatTraitStruct_DotnetSliceTrait.VTable
     {
@@ -51,7 +51,7 @@ internal static unsafe class Trait_DotnetSliceTrait
     }
 
 #if __IOS__
-    [MonoPInvokeCallback(typeof(Run_on_slices))]
+    [MonoPInvokeCallback(typeof(_DiplomatRun_on_slices))]
 #endif
     private static Raw.DiplomatResultBoolFFIError Invoke_on_slices(IntPtr _diplomatData, DiplomatSliceU8 _diplomatArg0, DiplomatSliceU16 _diplomatArg1, DiplomatSliceU32 _diplomatArg2, DiplomatSliceU8 _diplomatArg3, DiplomatSliceU8 _diplomatArg4, DiplomatSliceU16 _diplomatArg5)
     {
@@ -92,7 +92,7 @@ internal static unsafe class Trait_DotnetSliceTrait
     }
 
 #if __IOS__
-    [MonoPInvokeCallback(typeof(Run_on_void_span))]
+    [MonoPInvokeCallback(typeof(_DiplomatRun_on_void_span))]
 #endif
     private static Raw.DiplomatResultVoidFFIError Invoke_on_void_span(IntPtr _diplomatData, DiplomatSliceU8 _diplomatArg0, DiplomatSliceU8 _diplomatArg1)
     {

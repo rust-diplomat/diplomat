@@ -25,4 +25,10 @@ internal partial struct DotnetTraitRunner
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "DotnetTraitRunner_run_slices_trait", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultBoolFFIError RunSlicesTrait(DiplomatTraitStruct_DotnetSliceTrait t, [MarshalAs(UnmanagedType.U1)] bool empty);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "DotnetTraitRunner_run_owned_opaque_single", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultIntFFIError RunOwnedOpaqueSingle(DiplomatTraitStruct_DotnetOwnedOpaqueTrait t);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "DotnetTraitRunner_run_owned_opaque_mixed", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultIntFFIError RunOwnedOpaqueMixed(DiplomatTraitStruct_DotnetOwnedOpaqueTrait t, [MarshalAs(UnmanagedType.U1)] bool withSecond);
 }
