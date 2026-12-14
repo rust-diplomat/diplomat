@@ -28,6 +28,7 @@ const RESERVED_RUNTIME_STEMS: &[&str] = &[
     "DiplomatSliceU8",
     "DiplomatTraitRuntime",
     "DiplomatUtf8Span",
+    "DiplomatVoid",
     "DiplomatWrite",
     "NativeLib",
     "Raw",
@@ -36,6 +37,12 @@ const RESERVED_RUNTIME_STEMS: &[&str] = &[
     "RustVec",
     "Utf8",
 ];
+
+pub(super) fn is_reserved_runtime_stem(stem: &str) -> bool {
+    RESERVED_RUNTIME_STEMS
+        .iter()
+        .any(|reserved| reserved.eq_ignore_ascii_case(stem))
+}
 
 const RESERVED_GENERATED_PREFIXES: &[&str] = &[
     "Callback_",
@@ -55,6 +62,7 @@ pub(crate) struct LoweredTraitRef {
 pub(crate) struct RenderedTrait {
     pub(crate) stem: String,
     pub(crate) uses_utf8_span: bool,
+    pub(crate) uses_diplomat_void: bool,
     pub(crate) interface_content: String,
     pub(crate) raw_content: String,
     pub(crate) glue_content: String,
@@ -65,7 +73,7 @@ pub(crate) struct RenderedTrait {
 struct TraitInterfaceTemplate<'a> {
     namespace: &'a str,
     interface_name: &'a str,
-    uses_utf8_span: bool,
+    uses_diplomat_namespace: bool,
     methods: &'a [DotnetTraitMethod],
 }
 
@@ -87,10 +95,6 @@ struct TraitGlueTemplate<'a> {
 }
 
 impl TraitGlueTemplate<'_> {
-    fn has_void_methods(&self) -> bool {
-        self.methods.iter().any(|m| m.ok.is_none())
-    }
-
     fn needs_unsafe(&self) -> bool {
         self.methods
             .iter()
@@ -437,7 +441,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         let interface_return_type = ok
             .as_ref()
             .map(CallbackValue::managed_type)
-            .unwrap_or_else(|| "void".to_string());
+            .unwrap_or_else(|| "DiplomatVoid".to_string());
 
         Some((
             DotnetTraitMethod {
@@ -468,9 +472,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         let interface_name = self.formatter.fmt_trait_name(id).into_owned();
 
         let stem_lower = stem.to_ascii_lowercase();
-        if RESERVED_RUNTIME_STEMS
-            .iter()
-            .any(|reserved| reserved.eq_ignore_ascii_case(&stem))
+        if is_reserved_runtime_stem(&stem)
             || RESERVED_GENERATED_PREFIXES
                 .iter()
                 .any(|prefix| stem_lower.starts_with(&prefix.to_ascii_lowercase()))
@@ -542,10 +544,11 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         }
 
         let uses_utf8_span = methods.iter().any(|m| m.uses_utf8_span);
+        let uses_diplomat_void = methods.iter().any(|m| m.ok.is_none());
         let interface_content = TraitInterfaceTemplate {
             namespace: self.namespace,
             interface_name: &interface_name,
-            uses_utf8_span,
+            uses_diplomat_namespace: uses_utf8_span || uses_diplomat_void,
             methods: &methods,
         }
         .render()
@@ -579,6 +582,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         Some(RenderedTrait {
             stem,
             uses_utf8_span,
+            uses_diplomat_void,
             interface_content,
             raw_content,
             glue_content,

@@ -33,7 +33,7 @@ internal static unsafe class Trait_DotnetSliceTrait
     internal static Raw.DiplomatTraitStruct_DotnetSliceTrait Create(DotnetSliceTrait instance)
     {
         Raw.DiplomatTraitStruct_DotnetSliceTrait.VTable vtable = s_vtable;
-        IntPtr data = DiplomatTraitRuntime.AllocHandle(instance, typeof(DotnetSliceTrait), validateVoidMethods: true);
+        IntPtr data = DiplomatTraitRuntime.AllocHandle(instance);
         return new Raw.DiplomatTraitStruct_DotnetSliceTrait
         {
             data = data,

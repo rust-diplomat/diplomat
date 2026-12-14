@@ -52,7 +52,7 @@ public partial struct CallbackWrapper
     }
 
 
-    public static int TestNoArgsFallible(Action h)
+    public static int TestNoArgsFallible(Func<DiplomatVoid> h)
     {
         unsafe
         {
@@ -299,11 +299,11 @@ public partial struct CallbackWrapper
     /// <remarks>
     /// Each span is a view of memory Rust owns. It is valid only until the callback returns.
     /// </remarks>
-    public delegate void TestOwnedOpaqueCbCbCallback(DiplomatUtf8Span arg0, CallbackBuffer arg1, CallbackBuffer? arg2);
+    public delegate DiplomatVoid TestOwnedOpaqueCbCbCallback(DiplomatUtf8Span arg0, CallbackBuffer arg1, CallbackBuffer? arg2);
 
     /// <exception cref="FFIErrorException"></exception>
 
-    public static void TestSingleOwnedOpaqueCb(Action<CallbackOwnedProbe> cb)
+    public static void TestSingleOwnedOpaqueCb(Func<CallbackOwnedProbe, DiplomatVoid> cb)
     {
         unsafe
         {
@@ -408,7 +408,7 @@ public partial struct CallbackWrapper
 
     /// <exception cref="FFIErrorException"></exception>
 
-    public static void TestTwoActionCallbacks(Action f, Action g)
+    public static void TestTwoActionCallbacks(Func<DiplomatVoid> f, Func<DiplomatVoid> g)
     {
         unsafe
         {
@@ -537,11 +537,11 @@ public partial struct CallbackWrapper
     /// <remarks>
     /// Each span is a view of memory Rust owns. It is valid only until the callback returns.
     /// </remarks>
-    public delegate void TestOpaqueBufCbFCallback(ReadOnlySpan<byte> arg0);
+    public delegate DiplomatVoid TestOpaqueBufCbFCallback(ReadOnlySpan<byte> arg0);
 
     /// <exception cref="FFIErrorException"></exception>
 
-    public static void TestFfiError(Action t)
+    public static void TestFfiError(Func<DiplomatVoid> t)
     {
         unsafe
         {
@@ -575,7 +575,7 @@ public partial struct CallbackWrapper
     }
 
 
-    public static FFIError TestFfiErrorAsOk(Action t)
+    public static FFIError TestFfiErrorAsOk(Func<DiplomatVoid> t)
     {
         unsafe
         {

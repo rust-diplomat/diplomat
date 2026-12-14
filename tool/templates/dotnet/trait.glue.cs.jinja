@@ -35,7 +35,7 @@ internal static {% if needs_unsafe() %}unsafe {% endif %}class Trait_{{ stem }}
     internal static Raw.DiplomatTraitStruct_{{ stem }} Create({{ interface_name }} instance)
     {
         Raw.DiplomatTraitStruct_{{ stem }}.VTable vtable = s_vtable;
-        IntPtr data = DiplomatTraitRuntime.AllocHandle(instance, typeof({{ interface_name }}), validateVoidMethods: {{ has_void_methods() }});
+        IntPtr data = DiplomatTraitRuntime.AllocHandle(instance);
         return new Raw.DiplomatTraitStruct_{{ stem }}
         {
             data = data,

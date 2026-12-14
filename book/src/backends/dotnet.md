@@ -226,8 +226,8 @@ parameters aren't supported yet.
 
 ## Callbacks
 
-An `impl Fn` or `impl FnMut` parameter becomes a delegate: `Action<...>` when the callback
-returns `Result<(), E>`, `Func<..., T>` when it returns `Result<T, E>`.
+An `impl Fn` or `impl FnMut` parameter becomes a delegate: `Func<..., DiplomatVoid>` when the
+callback returns `Result<(), E>`, `Func<..., T>` when it returns `Result<T, E>`.
 
 ```rust
 pub enum CallbackError {
@@ -270,9 +270,10 @@ A string or slice parameter arrives as a zero-copy `ref struct` view over memory
 decoding), `ReadOnlySpan<byte>` for `&[u8]` and `&DiplomatUnvalidatedUtf8`, `ReadOnlySpan<char>`
 for `&DiplomatUnvalidatedUtf16`, and `ReadOnlySpan<ushort>` / `ReadOnlySpan<uint>` for `&[u16]`
 / `&[u32]`. The view is valid only until the callback returns; to keep the data, copy it yourself
-with `ToArray()` or `ToString()`. `Action` and `Func` cannot take a `ref struct`, so such a
-callback gets its own delegate type, nested in the type that declares the method and named after
-the method and the parameter:
+with `ToArray()` or `ToString()`. Because `Func` does not allow `ref struct` type arguments on
+target frameworks before .NET 9 / C# 13 (such as `net8.0` and `net48`), such a callback gets its
+own delegate type, nested in the type that declares the method and named after the method and the
+parameter:
 
 ```rust
 impl Reader {
@@ -281,9 +282,13 @@ impl Reader {
 ```
 
 ```csharp
-public delegate void ReadOnChunkCallback(ReadOnlySpan<byte> arg0);  // inside Reader
+public delegate DiplomatVoid ReadOnChunkCallback(ReadOnlySpan<byte> arg0);  // inside Reader
 
-reader.Read(chunk => total += chunk.Length);
+reader.Read(chunk =>
+{
+    total += chunk.Length;
+    return default;
+});
 ```
 
 The delegate stays alive for as long as Rust holds the callback, and is released when Rust
@@ -294,10 +299,14 @@ drops it: at the end of the call for a plain `impl Fn`, or when the Rust value t
   alive forever, because the delegate is only released by the wrapper's own cleanup. Don't
   capture the holder in its own callback.
 * Rust runs a callback synchronously while the native call is in progress (`DiplomatCallback` is
-  `!Send`, so stored callbacks run on whichever thread invokes the holder method). Passing a direct
-  `async void` delegate (such as `async () => await ...` or a multicast delegate containing one)
-  is rejected with `ArgumentException` before entering Rust; calling an `async void` helper
-  indirectly from a synchronous lambda is not detected. The borrow rules above still apply inside a
+  `!Send`, so stored callbacks run on whichever thread invokes the holder method). To catch
+  accidental direct `async` callbacks at compile time with zero reflection (keeping bindings
+  NativeAOT/trimming friendly), `Result<(), E>` callbacks map to `Func<..., DiplomatVoid>` instead
+  of `Action<...>`, so C# rejects `async () => await ...` (`CS4010`) and expression-bodied `Task`
+  returns (`() => SaveAsync()`, `CS0029`) at compile time. Return `default` from unit callbacks;
+  do not invoke separate `async void` helpers or discard tasks inside a block expecting Rust to
+  wait for them. Regular C#-to-Rust `Result<(), E>` methods still return `void`. The borrow rules
+  above still apply inside a
   callback: re-entering a value in the middle of a `&mut self` call throws
   `InvalidOperationException`, which is caught and returned to Rust as the `ffi_error` variant
   rather than crashing the process.
@@ -381,9 +390,13 @@ Traits follow the same error and lifetime rules as callbacks:
   `Ok` return types: `()`, supported primitives, enums, and non-zero-sized by-value structs with
   primitive or enum fields. Mutable slices, owned slices, other slice element types, and borrowed
   opaques (`&T` / `&mut T`) are rejected during generation.
-* Direct `async void` implementations of `void` trait methods are rejected with `ArgumentException`
-  before entering Rust (checked via `Type.GetInterfaceMap`; indirect calls to separate `async void`
-  helpers are not detected).
+* Trait methods returning `Result<(), E>` map to `DiplomatVoid` instead of `void` (return
+  `default;`). Using a concrete marker struct instead of `void` catches direct `async`
+  implementations (`async DiplomatVoid M()`, `CS1983`) and expression-bodied `Task` returns
+  (`=> SaveAsync()`, `CS0029`) at compile time with zero reflection — preventing Rust from resuming
+  mid-block with `Ok(())` when a direct `async void` method suspends. Indirect calls to separate
+  `async void` helpers or tasks explicitly started inside a synchronous body remain the
+  implementation's responsibility. Regular C#-to-Rust methods still return `void`.
 * The same mutable managed-array aliasing rejection described under Callbacks applies to traits.
   For stored `'static` traits, do not hold a strong reference to the Rust holder wrapper inside
   the C# implementation unless the holder is `manually_disposable` and disposed explicitly to

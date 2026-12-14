@@ -33,7 +33,7 @@ internal static class Trait_StoredDotnetTrait
     internal static Raw.DiplomatTraitStruct_StoredDotnetTrait Create(StoredDotnetTrait instance)
     {
         Raw.DiplomatTraitStruct_StoredDotnetTrait.VTable vtable = s_vtable;
-        IntPtr data = DiplomatTraitRuntime.AllocHandle(instance, typeof(StoredDotnetTrait), validateVoidMethods: true);
+        IntPtr data = DiplomatTraitRuntime.AllocHandle(instance);
         return new Raw.DiplomatTraitStruct_StoredDotnetTrait
         {
             data = data,

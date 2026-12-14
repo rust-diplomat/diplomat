@@ -1,8 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Threading.Tasks;
-using Somelib;
 using Xunit;
 
 namespace Somelib.FeatureTests;
@@ -29,7 +27,7 @@ public class CallbackTests
     public void Callback_WithoutArgumentsOrReturnValue_IsCalledOnce()
     {
         int calls = 0;
-        Assert.Equal(-5, CallbackWrapper.TestNoArgsFallible(() => calls++));
+        Assert.Equal(-5, CallbackWrapper.TestNoArgsFallible(() => { calls++; return default; }));
         Assert.Equal(1, calls);
     }
 
@@ -77,7 +75,7 @@ public class CallbackTests
     private static WeakReference CallOnce()
     {
         Captured captured = new Captured();
-        CallbackWrapper.TestNoArgsFallible(() => captured.Calls++);
+        CallbackWrapper.TestNoArgsFallible(() => { captured.Calls++; return default; });
         Assert.Equal(1, captured.Calls);
         return new WeakReference(captured);
     }
@@ -167,6 +165,7 @@ public class CallbackTests
                         }
                     }
                     kept = bytes.ToArray();
+                    return default;
                 });
             });
         }
@@ -183,13 +182,14 @@ public class CallbackTests
             Assert.Throws<InvalidOperationException>(() => buf.Clear());
             Assert.Equal((nuint)3, buf.Len());
             checkedInsideCallback = true;
+            return default;
         });
         Assert.True(checkedInsideCallback);
 
         // Letting a BorrowLedger conflict escape the callback must return FFIError.Ffi
         // instead of crashing, and still release the outer Shared lease once the call unwinds.
         FFIErrorException borrowEx = Assert.Throws<FFIErrorException>(() =>
-            CallbackWrapper.TestOpaqueBufCb(buf, _ => buf.Clear()));
+            CallbackWrapper.TestOpaqueBufCb(buf, _ => { buf.Clear(); return default; }));
         Assert.Equal(FFIError.Ffi, borrowEx.Inner);
 
         // Once `TestOpaqueBufCb` returns, the Shared lease is released and mutation works.
@@ -245,6 +245,7 @@ public class CallbackTests
             Assert.Equal("tag", tag.ToString());
             keptFirst = first;
             keptSecond = second;
+            return default;
         });
 
         using (keptFirst)
@@ -264,6 +265,7 @@ public class CallbackTests
             Assert.Equal("tag", tag.ToString());
             Assert.Null(second);
             keptOnly = first;
+            return default;
         });
 
         using (keptOnly)
@@ -313,6 +315,7 @@ public class CallbackTests
             {
                 seenTag = probe.Tag();
                 seenLive = CallbackOwnedProbe.LiveCount();
+                return default;
             });
             Assert.Equal(42, seenTag);
             Assert.Equal((nuint)1, seenLive);
@@ -397,7 +400,7 @@ public class CallbackTests
     [Fact]
     public void Callback_ExpectedError_PropagatesToRustAndBack()
     {
-        CallbackWrapper.TestFfiError(() => { });
+        CallbackWrapper.TestFfiError(() => default);
 
         FFIErrorException ex = Assert.Throws<FFIErrorException>(() =>
             CallbackWrapper.TestFfiError(() => throw new FFIErrorException(FFIError.User)));
@@ -428,7 +431,10 @@ public class CallbackTests
 
         FFIErrorException nested = Assert.Throws<FFIErrorException>(() =>
             CallbackWrapper.TestFfiError(() =>
-                CallbackWrapper.TestFfiError(() => throw new ArgumentException("deep"))));
+            {
+                CallbackWrapper.TestFfiError(() => throw new ArgumentException("deep"));
+                return default;
+            }));
         Assert.Equal(FFIError.Ffi, nested.Inner);
         Assert.Null(nested.InnerException);
 
@@ -451,26 +457,6 @@ public class CallbackTests
         FFIErrorException unexpected = Assert.Throws<FFIErrorException>(() =>
             CallbackWrapper.TestWriteWithCb(_ => throw new ArgumentException("write-boom")));
         Assert.Equal(FFIError.Ffi, unexpected.Inner);
-    }
-
-    private static async void AsyncVoidHelper()
-    {
-        await Task.Yield();
-    }
-
-    [Fact]
-    public void AsyncVoidCallback_IsRejectedBeforeEnteringRust()
-    {
-        Assert.Throws<ArgumentException>(() =>
-            CallbackWrapper.TestNoArgsFallible(async () => await Task.Yield()));
-
-        Assert.Throws<ArgumentException>(() =>
-            CallbackWrapper.TestNoArgsFallible(AsyncVoidHelper));
-
-        Action combined = () => { };
-        combined += AsyncVoidHelper;
-        Assert.Throws<ArgumentException>(() =>
-            CallbackWrapper.TestNoArgsFallible(combined));
     }
 
     [Fact]
@@ -525,34 +511,18 @@ public class CallbackTests
         Assert.Equal(FFIError.Ffi, badStructEnum.Inner);
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateFirstThenFailSecondCallback()
-    {
-        Captured captured = new Captured();
-        Assert.Throws<ArgumentException>(() =>
-            CallbackWrapper.TestTwoActionCallbacks(
-                () => captured.Calls++,
-                async () => await Task.Yield()));
-        Assert.Equal(0, captured.Calls);
-        return new WeakReference(captured);
-    }
-
     [Fact]
-    public void MultipleCallbacks_RollbackFreesFirstHandle_AndMapsExceptionsToFfiError()
+    public void MultipleCallbacks_MapExceptionsToFfiError()
     {
-        WeakReference captured = CreateFirstThenFailSecondCallback();
-        TestGc.ForceUntil(() => !captured.IsAlive);
-        Assert.False(captured.IsAlive);
-
         FFIErrorException fromFirst = Assert.Throws<FFIErrorException>(() =>
             CallbackWrapper.TestTwoActionCallbacks(
                 () => throw new ArgumentException("first"),
-                () => { }));
+                () => default));
         Assert.Equal(FFIError.Ffi, fromFirst.Inner);
 
         FFIErrorException fromSecond = Assert.Throws<FFIErrorException>(() =>
             CallbackWrapper.TestTwoActionCallbacks(
-                () => { },
+                () => default,
                 () => throw new InvalidOperationException("second")));
         Assert.Equal(FFIError.Ffi, fromSecond.Inner);
     }

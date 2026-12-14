@@ -8,5 +8,5 @@ namespace Somelib;
 public interface DotnetSliceTrait
 {
     bool OnSlices(ReadOnlySpan<byte> u8s, ReadOnlySpan<ushort> u16s, ReadOnlySpan<uint> u32s, DiplomatUtf8Span text, ReadOnlySpan<byte> rawUtf8, ReadOnlySpan<char> rawUtf16);
-    void OnVoidSpan(DiplomatUtf8Span text, ReadOnlySpan<byte> bytes);
+    DiplomatVoid OnVoidSpan(DiplomatUtf8Span text, ReadOnlySpan<byte> bytes);
 }

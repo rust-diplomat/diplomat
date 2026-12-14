@@ -121,7 +121,7 @@ public partial class AttrOpaque1Renamed: IDisposable
         }
     }
 
-    public static void TestNamespacedCallback(Action t)
+    public static void TestNamespacedCallback(Func<DiplomatVoid> t)
     {
         unsafe
         {
