@@ -199,6 +199,15 @@ struct DiplomatUtf8SpanTemplate<'a> {
     namespace: &'a str,
 }
 
+/// `DiplomatVoid` — marker return type for `Result<(), E>` callback and trait
+/// methods so C# rejects direct `async` implementations and expression-bodied
+/// `Task` returns at compile time without runtime reflection.
+#[derive(Template)]
+#[template(path = "dotnet/DiplomatVoid.cs.jinja", escape = "none")]
+struct DiplomatVoidTemplate<'a> {
+    namespace: &'a str,
+}
+
 /// `Diplomat.Utf8` — explicit, named UTF-16 `string` -> UTF-8 `byte[]`
 /// clone, used wherever a validated `&str` parameter forces a transcode
 /// that can't be avoided (see `gen::method`'s `Slice::Str` lowering).
@@ -455,6 +464,7 @@ pub(crate) fn run<'tcx>(
     // trait stems and fail cleanly for rejected traits.
     let rendered_traits = ctx.render_all_traits();
     let traits_use_utf8_span = rendered_traits.iter().any(|t| t.uses_utf8_span);
+    let traits_use_diplomat_void = rendered_traits.iter().any(|t| t.uses_diplomat_void);
     if !rendered_traits.is_empty() {
         add_cs_file(
             &files,
@@ -739,6 +749,17 @@ pub(crate) fn run<'tcx>(
             }
             .render()
             .expect("DiplomatUtf8Span template render failed"),
+        );
+    }
+    if traits_use_diplomat_void || callbacks.values().any(|c| c.uses_diplomat_void()) {
+        add_cs_file(
+            &files,
+            "DiplomatVoid.cs".to_string(),
+            DiplomatVoidTemplate {
+                namespace: &namespace,
+            }
+            .render()
+            .expect("DiplomatVoid template render failed"),
         );
     }
     for callback in callbacks.into_values() {
@@ -5548,10 +5569,11 @@ mod test {
         );
         assert!(
             holder.contains(
-                "public delegate void RunFCallback(DiplomatUtf8Span arg0, Holder arg1, Holder? arg2);"
+                "public delegate DiplomatVoid RunFCallback(DiplomatUtf8Span arg0, Holder arg1, Holder? arg2);"
             ),
             "got:\n{holder}"
         );
+        assert!(files.contains_key("DiplomatVoid.cs"));
         let callback = files
             .get("Callback_Holder_run_f.cs")
             .expect("expected Callback_Holder_run_f.cs output");
@@ -5589,9 +5611,10 @@ mod test {
         assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
         let holder = files.get("Holder.cs").expect("expected Holder.cs output");
         assert!(
-            holder.contains("public static void RunOne(Action<Holder> f)"),
+            holder.contains("public static void RunOne(Func<Holder, DiplomatVoid> f)"),
             "got:\n{holder}"
         );
+        assert!(files.contains_key("DiplomatVoid.cs"));
         assert!(
             holder.contains("public static void RunOpt(Func<Holder?, int> f)"),
             "got:\n{holder}"
@@ -5756,12 +5779,14 @@ mod test {
 
         assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
         assert!(files.contains_key("DiplomatTraitRuntime.cs"));
+        assert!(files.contains_key("DiplomatVoid.cs"));
         assert!(!files.contains_key("DiplomatCallback.cs"));
 
         let iface = files.get("Handler.cs").expect("expected Handler.cs");
         for expected in [
+            "using Somelib.Diplomat;",
             "public interface Handler",
-            "void OnPing();",
+            "DiplomatVoid OnPing();",
             "Point Compute(bool flag, Point p);",
         ] {
             assert!(
@@ -5796,7 +5821,7 @@ mod test {
             .expect("expected Trait_Handler.cs");
         for expected in [
             "internal static class Trait_Handler",
-            "DiplomatTraitRuntime.AllocHandle(instance, typeof(Handler), validateVoidMethods: true)",
+            "DiplomatTraitRuntime.AllocHandle(instance)",
             "ReferenceEquals(global::System.Threading.Thread.CurrentThread, _diplomatBox.OwnerThread)",
             "if (!(_diplomatResult.Err is TraitErr.Ffi or TraitErr.User))",
             "if (!(_diplomatEx.Inner is TraitErr.Ffi or TraitErr.User))",
@@ -5967,7 +5992,7 @@ mod test {
         assert!(!files.contains_key("RawDiplomatTraitStruct_RustHandle.cs"));
         let iface = files.get("event.cs").expect("expected event.cs");
         assert!(iface.contains("public interface @event"), "got:\n{iface}");
-        assert!(iface.contains("void Ping();"), "got:\n{iface}");
+        assert!(iface.contains("DiplomatVoid Ping();"), "got:\n{iface}");
         let glue = files
             .get("Trait_event.cs")
             .expect("expected Trait_event.cs");
@@ -6108,8 +6133,8 @@ mod test {
 
         let iface = files.get("OpaqueSink.cs").expect("expected OpaqueSink.cs");
         for expected in [
-            "void TakeOne(Item item);",
-            "void TakeOpt(Item? item);",
+            "DiplomatVoid TakeOne(Item item);",
+            "DiplomatVoid TakeOpt(Item? item);",
             "int TakeTwo(DiplomatUtf8Span label, Item first, Item? second);",
         ] {
             assert!(
@@ -6213,7 +6238,7 @@ mod test {
                 }
 
                 pub trait BytesOnly {
-                    fn feed(&self, data: &[u8]) -> Result<(), TraitErr>;
+                    fn feed(&self, data: &[u8]) -> Result<i32, TraitErr>;
                 }
 
                 pub trait DuplicateByteSpan {
@@ -6232,6 +6257,7 @@ mod test {
             "expected duplicate ReadOnlySpan<byte> overload rejection, got: {errors:?}"
         );
         assert!(!files.contains_key("DiplomatUtf8Span.cs"));
+        assert!(!files.contains_key("DiplomatVoid.cs"));
         assert!(!files.contains_key("DuplicateByteSpan.cs"));
         let iface = files.get("BytesOnly.cs").expect("expected BytesOnly.cs");
         assert!(!iface.contains("using Somelib.Diplomat;"), "got:\n{iface}");
@@ -6322,12 +6348,19 @@ mod test {
         });
 
         assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
-        let glue = files
-            .get("Trait_NonVoidTrait.cs")
-            .expect("expected Trait_NonVoidTrait.cs");
+        let runtime = files
+            .get("DiplomatTraitRuntime.cs")
+            .expect("expected DiplomatTraitRuntime.cs");
         assert!(
-            glue.contains("validateVoidMethods: false"),
-            "trait with no void methods should skip GetInterfaceMap reflection:\n{glue}"
+            !runtime.contains("System.Reflection") && !runtime.contains("GetInterfaceMap"),
+            "trait runtime should not use reflection:\n{runtime}"
+        );
+        let cb_runtime = files
+            .get("DiplomatCallback.cs")
+            .expect("expected DiplomatCallback.cs");
+        assert!(
+            !cb_runtime.contains("AsyncStateMachineAttribute"),
+            "callback runtime should not use reflection:\n{cb_runtime}"
         );
 
         let runner = files.get("Runner.cs").expect("expected Runner.cs");
@@ -6423,5 +6456,69 @@ mod test {
         assert!(!files.contains_key("TraitErrException.cs"));
         assert!(!files.contains_key("Trait_Bad.cs"));
         assert!(!files.contains_key("traiterr.cs"));
+    }
+
+    #[test]
+    fn diplomat_void_is_reserved_for_all_types_and_omitted_for_non_unit_callbacks() {
+        let (files_non_unit, errors_non_unit) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum CbErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                #[diplomat::opaque]
+                pub struct Runner;
+
+                impl Runner {
+                    pub fn run(cb: impl Fn(i32) -> Result<i32, CbErr>) -> Result<i32, CbErr> {
+                        unimplemented!()
+                    }
+                }
+            }
+        });
+        assert!(
+            errors_non_unit.is_empty(),
+            "unexpected diagnostics: {errors_non_unit:?}"
+        );
+        assert!(
+            !files_non_unit.contains_key("DiplomatVoid.cs"),
+            "non-unit callbacks alone must not emit DiplomatVoid.cs"
+        );
+
+        let (files_collision, errors_collision) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum CbErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                pub enum DiplomatVoid {
+                    A,
+                }
+
+                #[diplomat::opaque]
+                pub struct Runner;
+
+                impl Runner {
+                    pub fn run(cb: impl Fn() -> Result<(), CbErr>) -> Result<(), CbErr> {
+                        unimplemented!()
+                    }
+                }
+            }
+        });
+        assert!(
+            errors_collision
+                .iter()
+                .any(|e| e.contains("reserved .NET runtime helper name")),
+            "expected reserved helper diagnostic for user type named DiplomatVoid, got: {errors_collision:?}"
+        );
+        assert!(files_collision.contains_key("DiplomatVoid.cs"));
+        assert!(
+            files_collision["DiplomatVoid.cs"].contains("public readonly struct DiplomatVoid"),
+            "runtime DiplomatVoid.cs must not be clobbered by user enum"
+        );
     }
 }

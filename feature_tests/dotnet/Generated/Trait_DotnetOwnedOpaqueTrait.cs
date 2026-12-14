@@ -33,7 +33,7 @@ internal static unsafe class Trait_DotnetOwnedOpaqueTrait
     internal static Raw.DiplomatTraitStruct_DotnetOwnedOpaqueTrait Create(DotnetOwnedOpaqueTrait instance)
     {
         Raw.DiplomatTraitStruct_DotnetOwnedOpaqueTrait.VTable vtable = s_vtable;
-        IntPtr data = DiplomatTraitRuntime.AllocHandle(instance, typeof(DotnetOwnedOpaqueTrait), validateVoidMethods: false);
+        IntPtr data = DiplomatTraitRuntime.AllocHandle(instance);
         return new Raw.DiplomatTraitStruct_DotnetOwnedOpaqueTrait
         {
             data = data,

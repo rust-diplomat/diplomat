@@ -33,7 +33,7 @@ internal static class Trait_FallibleTesterTrait
     internal static Raw.DiplomatTraitStruct_FallibleTesterTrait Create(FallibleTesterTrait instance)
     {
         Raw.DiplomatTraitStruct_FallibleTesterTrait.VTable vtable = s_vtable;
-        IntPtr data = DiplomatTraitRuntime.AllocHandle(instance, typeof(FallibleTesterTrait), validateVoidMethods: true);
+        IntPtr data = DiplomatTraitRuntime.AllocHandle(instance);
         return new Raw.DiplomatTraitStruct_FallibleTesterTrait
         {
             data = data,

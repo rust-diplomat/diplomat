@@ -242,6 +242,13 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             let display_name = self.formatter.fmt_type_name(id).into_owned();
             // Attribute any diagnostic pushed while lowering this type to it.
             let _guard = self.errors.set_context_ty(ty.name_with_span().into());
+            if trait_def::is_reserved_runtime_stem(display_name.trim_start_matches('@')) {
+                self.errors.push_error(format!(
+                    "[.NET backend] type `{display_name}` collides with a reserved .NET runtime \
+                     helper name"
+                ));
+                continue;
+            }
             // `None` means an unsupported shape (diagnostic already recorded);
             // the end-gate in `lib.rs` aborts before any file is written.
             let Some(prepared) = self.prepare_type(id, display_name, ty) else {

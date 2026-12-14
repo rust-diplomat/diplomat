@@ -3802,7 +3802,10 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             });
         }
 
-        let ret = ok.as_ref().map(CallbackValue::managed_type);
+        let ret = ok
+            .as_ref()
+            .map(CallbackValue::managed_type)
+            .unwrap_or_else(|| "DiplomatVoid".to_string());
         let mut callback_delegate = None;
         // The name a caller writes, and the same type as the trampoline sees it
         // from the `Diplomat` namespace.
@@ -3825,8 +3828,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             callback_delegate = Some(CallbackDelegate {
                 name: delegate_name.clone(),
                 declaration: format!(
-                    "public delegate {} {delegate_name}({});",
-                    ret.as_deref().unwrap_or("void"),
+                    "public delegate {ret} {delegate_name}({});",
                     delegate_params.join(", ")
                 ),
             });
@@ -3834,7 +3836,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             let qualified = format!("global::{}.{owner}.{delegate_name}", self.namespace);
             (delegate_name, qualified)
         } else {
-            // `Func` and `Action` stop at 16 parameters.
+            // `Func` stops at 16 input parameters (`Func<T1..T16, TResult>`).
             if delegate_args.len() > 16 {
                 self.errors.push_error(format!(
                     "[.NET backend] callback `{arg_name}` takes {} parameters; at most 16 are \
@@ -3843,14 +3845,8 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                 ));
                 return None;
             }
-            let delegate_type = match ret {
-                None if delegate_args.is_empty() => "Action".to_string(),
-                None => format!("Action<{}>", delegate_args.join(", ")),
-                Some(ret) => {
-                    delegate_args.push(ret);
-                    format!("Func<{}>", delegate_args.join(", "))
-                }
-            };
+            delegate_args.push(ret);
+            let delegate_type = format!("Func<{}>", delegate_args.join(", "));
             (delegate_type.clone(), delegate_type)
         };
         let callback_name = format!(

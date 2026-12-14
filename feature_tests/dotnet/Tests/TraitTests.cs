@@ -1,8 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Threading;
-using System.Threading.Tasks;
-using Somelib;
 using Somelib.Diplomat;
 using Xunit;
 
@@ -15,9 +13,10 @@ public class TraitTests
         public int VoidCalls;
         public Func<uint, uint>? OnResult;
 
-        public void TestVoidTraitFn()
+        public DiplomatVoid TestVoidTraitFn()
         {
             VoidCalls++;
+            return default;
         }
 
         public uint TestResultOutput(uint x)
@@ -26,31 +25,15 @@ public class TraitTests
         }
     }
 
-    private sealed class AsyncVoidImplicitImpl : FallibleTesterTrait
-    {
-        public async void TestVoidTraitFn()
-        {
-            await Task.Yield();
-        }
-
-        public uint TestResultOutput(uint x) => x;
-    }
-
-    private sealed class AsyncVoidExplicitImpl : FallibleTesterTrait
-    {
-        async void FallibleTesterTrait.TestVoidTraitFn()
-        {
-            await Task.Yield();
-        }
-
-        uint FallibleTesterTrait.TestResultOutput(uint x) => x;
-    }
-
     private sealed class ExplicitFallibleTester : FallibleTesterTrait
     {
         public int VoidCalls;
 
-        void FallibleTesterTrait.TestVoidTraitFn() => VoidCalls++;
+        DiplomatVoid FallibleTesterTrait.TestVoidTraitFn()
+        {
+            VoidCalls++;
+            return default;
+        }
 
         uint FallibleTesterTrait.TestResultOutput(uint x) => x + 2;
     }
@@ -59,24 +42,18 @@ public class TraitTests
     {
         public int VoidCalls;
 
-        public void TestVoidTraitFn() => VoidCalls++;
+        public DiplomatVoid TestVoidTraitFn()
+        {
+            VoidCalls++;
+            return default;
+        }
 
         public uint TestResultOutput(uint x) => x + 1;
     }
 
-    private sealed class AsyncVoidGenericImpl<T> : FallibleTesterTrait
-    {
-        public async void TestVoidTraitFn()
-        {
-            await Task.Yield();
-        }
-
-        public uint TestResultOutput(uint x) => x;
-    }
-
     private struct ValueTypeTraitImpl : FallibleTesterTrait
     {
-        public void TestVoidTraitFn() { }
+        public DiplomatVoid TestVoidTraitFn() => default;
 
         public uint TestResultOutput(uint x) => x;
     }
@@ -98,7 +75,11 @@ public class TraitTests
         public int NotifyCalls;
         public int ComputeCalls;
 
-        public void Notify() => NotifyCalls++;
+        public DiplomatVoid Notify()
+        {
+            NotifyCalls++;
+            return default;
+        }
 
         public int Compute(int x)
         {
@@ -112,12 +93,9 @@ public class TraitTests
         public FFIError OnEnumReturn() => FFIError.User;
     }
 
-    private sealed class AsyncVoidStoredImpl : StoredDotnetTrait
+    private struct ValueTypeStoredImpl : StoredDotnetTrait
     {
-        public async void Notify()
-        {
-            await Task.Yield();
-        }
+        public DiplomatVoid Notify() => default;
 
         public int Compute(int x) => x;
     }
@@ -165,17 +143,6 @@ public class TraitTests
         // Null and value-type implementations are rejected up front.
         Assert.Throws<ArgumentNullException>(() => FallibleTraitWrapper.TestWithTrait(null!));
         Assert.Throws<ArgumentException>(() => FallibleTraitWrapper.TestWithTrait(new ValueTypeTraitImpl()));
-    }
-
-    [Fact]
-    public void AsyncVoidTraitOverride_IsRejectedBeforeEnteringRust()
-    {
-        Assert.Throws<ArgumentException>(() =>
-            FallibleTraitWrapper.TestWithTrait(new AsyncVoidImplicitImpl()));
-        Assert.Throws<ArgumentException>(() =>
-            FallibleTraitWrapper.TestWithTrait(new AsyncVoidExplicitImpl()));
-        Assert.Throws<ArgumentException>(() =>
-            FallibleTraitWrapper.TestWithTrait(new AsyncVoidGenericImpl<int>()));
     }
 
     [Fact]
@@ -339,7 +306,7 @@ public class TraitTests
     {
         var first = new CountingStoredImpl();
         Assert.Throws<ArgumentException>(() =>
-            DotnetTraitRunner.RunTwoTraits(first, new AsyncVoidStoredImpl(), 5));
+            DotnetTraitRunner.RunTwoTraits(first, new ValueTypeStoredImpl(), 5));
         Assert.Equal(0, first.NotifyCalls);
         return new WeakReference(first);
     }
@@ -404,7 +371,11 @@ public class TraitTests
             _notify = notify;
         }
 
-        public void Notify() => _notify?.Invoke();
+        public DiplomatVoid Notify()
+        {
+            _notify?.Invoke();
+            return default;
+        }
 
         public int Compute(int x) => _compute();
     }
@@ -446,11 +417,12 @@ public class TraitTests
             return !text.IsEmpty;
         }
 
-        public void OnVoidSpan(DiplomatUtf8Span text, ReadOnlySpan<byte> bytes)
+        public DiplomatVoid OnVoidSpan(DiplomatUtf8Span text, ReadOnlySpan<byte> bytes)
         {
             VoidText = text.ToString();
             VoidBytes = bytes.ToArray();
             OnVoidAction?.Invoke();
+            return default;
         }
     }
 

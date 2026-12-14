@@ -19,7 +19,7 @@ internal static class Callback_CallbackWrapper_test_ffi_error_t
     private static readonly Run s_run = Invoke;
     private static readonly IntPtr s_runPointer = Marshal.GetFunctionPointerForDelegate(s_run);
 
-    internal static DiplomatCallback Create(Action callback)
+    internal static DiplomatCallback Create(Func<DiplomatVoid> callback)
     {
         return DiplomatCallback.Create(callback, s_runPointer);
     }
@@ -29,10 +29,10 @@ internal static class Callback_CallbackWrapper_test_ffi_error_t
 #endif
     private static Raw.DiplomatResultVoidFFIError Invoke(IntPtr data)
     {
-        Action _diplomatCallback;
+        Func<DiplomatVoid> _diplomatCallback;
         try
         {
-            _diplomatCallback = (Action)(GCHandle.FromIntPtr(data).Target
+            _diplomatCallback = (Func<DiplomatVoid>)(GCHandle.FromIntPtr(data).Target
                 ?? throw new InvalidOperationException("Rust callback handle target is null."));
         }
         catch (Exception exception)

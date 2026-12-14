@@ -18,7 +18,7 @@ pub(crate) struct DotnetCallback {
     /// `Callback_{method ABI name}_{parameter}`, the name the C backend gives
     /// the same callback.
     pub(crate) name: String,
-    /// The delegate the caller passes, such as `Func<int, int>` or `Action`.
+    /// The delegate the caller passes, such as `Func<int, int>` or `Func<DiplomatVoid>`.
     pub(super) delegate_type: String,
     /// True when any parameter uses `DiplomatUtf8Span` (validated `&str`),
     /// gating emission of `DiplomatUtf8Span.cs`.
@@ -103,6 +103,10 @@ impl CallbackValue {
 }
 
 impl DotnetCallback {
+    pub(crate) fn uses_diplomat_void(&self) -> bool {
+        self.ok.is_none()
+    }
+
     fn needs_unsafe(&self) -> bool {
         self.params.iter().any(|p| p.needs_unsafe)
     }
