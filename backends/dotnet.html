@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-79236481.js";
+            window.path_to_searchindex_js = "../searchindex-730510c1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-548185b0.js"></script>
@@ -501,14 +501,19 @@ or any <code>disable</code> attribute active on <code>.NET</code>): Rust’s com
 declared slot, so disabling only part of a trait causes a VTable layout mismatch. Disable the
 entire trait instead.</li>
 <li>Supported trait method parameter types: supported primitives, enums, non-zero-sized
-by-value structs whose fields are supported primitives or enums (no nested structs), and
+by-value structs whose fields are supported primitives or enums (no nested structs),
 zero-copy borrowed string/slice views (<code>&amp;str</code> -&gt; <code>DiplomatUtf8Span</code>, <code>&amp;DiplomatStr</code> / <code>&amp;[u8]</code> -&gt;
 <code>ReadOnlySpan&lt;byte&gt;</code>, <code>&amp;DiplomatStr16</code> -&gt; <code>ReadOnlySpan&lt;char&gt;</code>, <code>&amp;[u16]</code> -&gt;
-<code>ReadOnlySpan&lt;ushort&gt;</code>, <code>&amp;[u32]</code> -&gt; <code>ReadOnlySpan&lt;uint&gt;</code>). As <code>ref struct</code> spans, these views are
-valid only for the duration of the trait call. Supported <code>Ok</code> return types: <code>()</code>, supported
-primitives, enums, and non-zero-sized by-value structs with primitive or enum fields. Mutable
-slices, owned slices, other slice element types, and opaques are rejected during generation for
-now.</li>
+<code>ReadOnlySpan&lt;ushort&gt;</code>, <code>&amp;[u32]</code> -&gt; <code>ReadOnlySpan&lt;uint&gt;</code>), and owned <code>'static</code> opaques
+(<code>Box&lt;T&gt;</code> -&gt; <code>T</code>, <code>Option&lt;Box&lt;T&gt;&gt;</code> -&gt; <code>T?</code>). As <code>ref struct</code> spans, string/slice views are valid
+only for the duration of the trait call; owned opaques transfer ownership to C# (and are
+destroyed immediately if a trait call is rejected for running on the wrong thread). Like all
+<code>.NET</code> opaques, owned opaque parameters must be <code>Sized</code> and their Rust <code>Drop</code> must be safe to
+run on the GC finalizer thread unless disposed explicitly via <code>manually_disposable</code> (for
+example, do not share non-thread-safe <code>Rc</code> state with Rust). Supported
+<code>Ok</code> return types: <code>()</code>, supported primitives, enums, and non-zero-sized by-value structs with
+primitive or enum fields. Mutable slices, owned slices, other slice element types, and borrowed
+opaques (<code>&amp;T</code> / <code>&amp;mut T</code>) are rejected during generation.</li>
 <li>Direct <code>async void</code> implementations of <code>void</code> trait methods are rejected with <code>ArgumentException</code>
 before entering Rust (checked via <code>Type.GetInterfaceMap</code>; indirect calls to separate <code>async void</code>
 helpers are not detected).</li>
