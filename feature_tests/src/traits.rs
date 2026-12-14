@@ -105,6 +105,20 @@ mod ffi {
     }
 
     #[diplomat::attr(not(dotnet), disable)]
+    pub trait DotnetSliceTrait {
+        fn on_slices(
+            &self,
+            u8s: &[u8],
+            u16s: &[u16],
+            u32s: &[u32],
+            text: &str,
+            raw_utf8: &diplomat_runtime::DiplomatUnvalidatedUtf8,
+            raw_utf16: &diplomat_runtime::DiplomatUnvalidatedUtf16,
+        ) -> Result<bool, FFIError>;
+        fn on_void_span(&self, text: &str, bytes: &[u8]) -> Result<(), FFIError>;
+    }
+
+    #[diplomat::attr(not(dotnet), disable)]
     #[diplomat::opaque]
     pub struct StoredTraitHolder {
         held: Box<dyn StoredDotnetTrait>,
@@ -161,6 +175,24 @@ mod ffi {
             let v = t.compute(x)?;
             let _ = write!(w, "trait={v}");
             Ok(())
+        }
+
+        pub fn run_slices_trait(t: impl DotnetSliceTrait, empty: bool) -> Result<bool, FFIError> {
+            if empty {
+                t.on_void_span("", &[])?;
+                t.on_slices(&[], &[], &[], "", b"", &[])
+            } else {
+                let utf16: Vec<u16> = "hi😀".encode_utf16().collect();
+                t.on_void_span("hello", &[9, 8, 7])?;
+                t.on_slices(
+                    &[1, 2, 255],
+                    &[10, 65535],
+                    &[100, 0xDEAD_BEEF],
+                    "你好😀",
+                    b"\xff\x00raw",
+                    &utf16,
+                )
+            }
         }
     }
 }

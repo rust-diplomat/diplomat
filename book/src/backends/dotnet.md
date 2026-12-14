@@ -367,10 +367,15 @@ Traits follow the same error and lifetime rules as callbacks:
   or any `disable` attribute active on `.NET`): Rust's compiled VTable still includes every
   declared slot, so disabling only part of a trait causes a VTable layout mismatch. Disable the
   entire trait instead.
-* Supported trait method parameter types: supported primitives, enums, and non-zero-sized
-  by-value structs whose fields are supported primitives or enums (no nested structs). Supported
-  `Ok` return types: `()`, supported primitives, enums, and non-zero-sized by-value structs with
-  primitive or enum fields. Strings, slices, and opaques are rejected during generation for now.
+* Supported trait method parameter types: supported primitives, enums, non-zero-sized
+  by-value structs whose fields are supported primitives or enums (no nested structs), and
+  zero-copy borrowed string/slice views (`&str` -> `DiplomatUtf8Span`, `&DiplomatStr` / `&[u8]` ->
+  `ReadOnlySpan<byte>`, `&DiplomatStr16` -> `ReadOnlySpan<char>`, `&[u16]` ->
+  `ReadOnlySpan<ushort>`, `&[u32]` -> `ReadOnlySpan<uint>`). As `ref struct` spans, these views are
+  valid only for the duration of the trait call. Supported `Ok` return types: `()`, supported
+  primitives, enums, and non-zero-sized by-value structs with primitive or enum fields. Mutable
+  slices, owned slices, other slice element types, and opaques are rejected during generation for
+  now.
 * Direct `async void` implementations of `void` trait methods are rejected with `ArgumentException`
   before entering Rust (checked via `Type.GetInterfaceMap`; indirect calls to separate `async void`
   helpers are not detected).

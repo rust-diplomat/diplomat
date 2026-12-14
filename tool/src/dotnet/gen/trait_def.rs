@@ -15,6 +15,7 @@ use super::ItemGenContext;
 /// trait whose stem matches one of these would collide in `FileMap::add_file`.
 const RESERVED_RUNTIME_STEMS: &[&str] = &[
     "BorrowLease",
+    "Diplomat",
     "DiplomatBool",
     "DiplomatBorrowedSpan",
     "DiplomatCallback",
@@ -53,6 +54,7 @@ pub(crate) struct LoweredTraitRef {
 
 pub(crate) struct RenderedTrait {
     pub(crate) stem: String,
+    pub(crate) uses_utf8_span: bool,
     pub(crate) interface_content: String,
     pub(crate) raw_content: String,
     pub(crate) glue_content: String,
@@ -63,6 +65,7 @@ pub(crate) struct RenderedTrait {
 struct TraitInterfaceTemplate<'a> {
     namespace: &'a str,
     interface_name: &'a str,
+    uses_utf8_span: bool,
     methods: &'a [DotnetTraitMethod],
 }
 
@@ -87,6 +90,12 @@ impl TraitGlueTemplate<'_> {
     fn has_void_methods(&self) -> bool {
         self.methods.iter().any(|m| m.ok.is_none())
     }
+
+    fn needs_unsafe(&self) -> bool {
+        self.methods
+            .iter()
+            .any(|m| m.params.iter().any(|p| p.needs_unsafe))
+    }
 }
 
 struct DotnetTraitMethod {
@@ -94,6 +103,7 @@ struct DotnetTraitMethod {
     interface_name: String,
     interface_return_type: String,
     interface_params: String,
+    uses_utf8_span: bool,
     ok: Option<CallbackValue>,
     raw_result_type: String,
     exception_name: String,
@@ -106,6 +116,7 @@ struct DotnetTraitMethod {
 struct DotnetTraitParam {
     raw_decl: String,
     managed_expr: String,
+    needs_unsafe: bool,
 }
 
 impl DotnetTraitMethod {
@@ -308,6 +319,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         let mut signature_param_types = Vec::with_capacity(method.params.len());
         let mut seen_param_names = HashSet::with_capacity(method.params.len());
         let mut params = Vec::with_capacity(method.params.len());
+        let mut uses_utf8_span = false;
 
         for (index, param) in method.params.iter().enumerate() {
             let raw_name = format!("_diplomatArg{index}");
@@ -323,6 +335,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                 return None;
             }
             let context = format!("trait method `{trait_name}::{rust_name}` parameter");
+            let mut param_needs_unsafe = false;
             let (iface_ty, raw_decl, managed_expr) = match &param.ty {
                 hir::Type::Primitive(p) => {
                     let primitive = self.lower_primitive(p)?;
@@ -362,11 +375,23 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                         return None;
                     }
                 },
+                hir::Type::Slice(slice) => {
+                    let (iface_ty, raw, managed_expr, param_uses_utf8_span) = self
+                        .lower_borrowed_slice_callback_param(
+                            slice,
+                            &raw_name,
+                            &format!("trait method `{trait_name}::{rust_name}`"),
+                        )?;
+                    uses_utf8_span |= param_uses_utf8_span;
+                    param_needs_unsafe = true;
+                    (iface_ty, format!("{raw} {raw_name}"), managed_expr)
+                }
                 other => {
                     self.errors.push_error(format!(
                         "[.NET backend] trait method `{trait_name}::{rust_name}` takes \
-                         unsupported parameter type `{other:?}`; only primitives, enums, and \
-                         non-zero-sized by-value structs are supported"
+                         unsupported parameter type `{other:?}`; only primitives, enums, \
+                         non-zero-sized by-value structs, borrowed strings, and immutable \
+                         `&[u8]`/`&[u16]`/`&[u32]` slices are supported"
                     ));
                     return None;
                 }
@@ -377,6 +402,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             params.push(DotnetTraitParam {
                 raw_decl,
                 managed_expr,
+                needs_unsafe: param_needs_unsafe,
             });
         }
 
@@ -394,6 +420,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                 interface_name,
                 interface_return_type,
                 interface_params: interface_params.join(", "),
+                uses_utf8_span,
                 ok,
                 raw_result_type,
                 exception_name,
@@ -489,9 +516,11 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             }
         }
 
+        let uses_utf8_span = methods.iter().any(|m| m.uses_utf8_span);
         let interface_content = TraitInterfaceTemplate {
             namespace: self.namespace,
             interface_name: &interface_name,
+            uses_utf8_span,
             methods: &methods,
         }
         .render()
@@ -524,6 +553,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
 
         Some(RenderedTrait {
             stem,
+            uses_utf8_span,
             interface_content,
             raw_content,
             glue_content,

@@ -173,4 +173,39 @@ public partial struct DotnetTraitRunner
             }
         }
     }
+
+    /// <exception cref="FFIErrorException"></exception>
+
+    public static bool RunSlicesTrait(DotnetSliceTrait t, bool empty)
+    {
+        unsafe
+        {
+            if (t == null) throw new ArgumentNullException(nameof(t));
+            Raw.DiplomatTraitStruct_DotnetSliceTrait tTrait = default;
+            try
+            {
+                tTrait = Trait_DotnetSliceTrait.Create(t);
+            }
+            catch
+            {
+                Trait_DotnetSliceTrait.Free(ref tTrait);
+                throw;
+            }
+            Raw.DiplomatResultBoolFFIError result;
+            try
+            {
+                result = Raw.DotnetTraitRunner.RunSlicesTrait(tTrait, empty);
+            }
+            catch (Exception _diplomatEx) when (DiplomatTraitRuntime.IsPreEntryFailure(_diplomatEx))
+            {
+                Trait_DotnetSliceTrait.Free(ref tTrait);
+                throw;
+            }
+            if (!result.IsOk)
+            {
+                throw new FFIErrorException(result.Err);
+            }
+            return result.Ok;
+        }
+    }
 }

@@ -7,7 +7,7 @@ namespace Somelib.Diplomat;
 
 /// <summary>
 /// A zero-copy, read-only view of valid UTF-8 bytes owned by Rust.
-/// Valid only for the duration of the callback that received it.
+/// Valid only for the duration of the callback or trait call that received it.
 /// </summary>
 public readonly ref struct DiplomatUtf8Span
 {
