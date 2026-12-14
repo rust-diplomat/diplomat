@@ -208,4 +208,74 @@ public partial struct DotnetTraitRunner
             return result.Ok;
         }
     }
+
+    /// <exception cref="FFIErrorException"></exception>
+
+    public static int RunOwnedOpaqueSingle(DotnetOwnedOpaqueTrait t)
+    {
+        unsafe
+        {
+            if (t == null) throw new ArgumentNullException(nameof(t));
+            Raw.DiplomatTraitStruct_DotnetOwnedOpaqueTrait tTrait = default;
+            try
+            {
+                tTrait = Trait_DotnetOwnedOpaqueTrait.Create(t);
+            }
+            catch
+            {
+                Trait_DotnetOwnedOpaqueTrait.Free(ref tTrait);
+                throw;
+            }
+            Raw.DiplomatResultIntFFIError result;
+            try
+            {
+                result = Raw.DotnetTraitRunner.RunOwnedOpaqueSingle(tTrait);
+            }
+            catch (Exception _diplomatEx) when (DiplomatTraitRuntime.IsPreEntryFailure(_diplomatEx))
+            {
+                Trait_DotnetOwnedOpaqueTrait.Free(ref tTrait);
+                throw;
+            }
+            if (!result.IsOk)
+            {
+                throw new FFIErrorException(result.Err);
+            }
+            return result.Ok;
+        }
+    }
+
+    /// <exception cref="FFIErrorException"></exception>
+
+    public static int RunOwnedOpaqueMixed(DotnetOwnedOpaqueTrait t, bool withSecond)
+    {
+        unsafe
+        {
+            if (t == null) throw new ArgumentNullException(nameof(t));
+            Raw.DiplomatTraitStruct_DotnetOwnedOpaqueTrait tTrait = default;
+            try
+            {
+                tTrait = Trait_DotnetOwnedOpaqueTrait.Create(t);
+            }
+            catch
+            {
+                Trait_DotnetOwnedOpaqueTrait.Free(ref tTrait);
+                throw;
+            }
+            Raw.DiplomatResultIntFFIError result;
+            try
+            {
+                result = Raw.DotnetTraitRunner.RunOwnedOpaqueMixed(tTrait, withSecond);
+            }
+            catch (Exception _diplomatEx) when (DiplomatTraitRuntime.IsPreEntryFailure(_diplomatEx))
+            {
+                Trait_DotnetOwnedOpaqueTrait.Free(ref tTrait);
+                throw;
+            }
+            if (!result.IsOk)
+            {
+                throw new FFIErrorException(result.Err);
+            }
+            return result.Ok;
+        }
+    }
 }

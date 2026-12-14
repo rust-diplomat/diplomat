@@ -368,14 +368,19 @@ Traits follow the same error and lifetime rules as callbacks:
   declared slot, so disabling only part of a trait causes a VTable layout mismatch. Disable the
   entire trait instead.
 * Supported trait method parameter types: supported primitives, enums, non-zero-sized
-  by-value structs whose fields are supported primitives or enums (no nested structs), and
+  by-value structs whose fields are supported primitives or enums (no nested structs),
   zero-copy borrowed string/slice views (`&str` -> `DiplomatUtf8Span`, `&DiplomatStr` / `&[u8]` ->
   `ReadOnlySpan<byte>`, `&DiplomatStr16` -> `ReadOnlySpan<char>`, `&[u16]` ->
-  `ReadOnlySpan<ushort>`, `&[u32]` -> `ReadOnlySpan<uint>`). As `ref struct` spans, these views are
-  valid only for the duration of the trait call. Supported `Ok` return types: `()`, supported
-  primitives, enums, and non-zero-sized by-value structs with primitive or enum fields. Mutable
-  slices, owned slices, other slice element types, and opaques are rejected during generation for
-  now.
+  `ReadOnlySpan<ushort>`, `&[u32]` -> `ReadOnlySpan<uint>`), and owned `'static` opaques
+  (`Box<T>` -> `T`, `Option<Box<T>>` -> `T?`). As `ref struct` spans, string/slice views are valid
+  only for the duration of the trait call; owned opaques transfer ownership to C# (and are
+  destroyed immediately if a trait call is rejected for running on the wrong thread). Like all
+  `.NET` opaques, owned opaque parameters must be `Sized` and their Rust `Drop` must be safe to
+  run on the GC finalizer thread unless disposed explicitly via `manually_disposable` (for
+  example, do not share non-thread-safe `Rc` state with Rust). Supported
+  `Ok` return types: `()`, supported primitives, enums, and non-zero-sized by-value structs with
+  primitive or enum fields. Mutable slices, owned slices, other slice element types, and borrowed
+  opaques (`&T` / `&mut T`) are rejected during generation.
 * Direct `async void` implementations of `void` trait methods are rejected with `ArgumentException`
   before entering Rust (checked via `Type.GetInterfaceMap`; indirect calls to separate `async void`
   helpers are not detected).

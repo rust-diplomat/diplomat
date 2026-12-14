@@ -12,14 +12,14 @@ namespace Somelib.Diplomat;
 internal static class Trait_StoredDotnetTrait
 {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate Raw.DiplomatResultVoidFFIError Run_notify(IntPtr _diplomatData);
+    private delegate Raw.DiplomatResultVoidFFIError _DiplomatRun_notify(IntPtr _diplomatData);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate Raw.DiplomatResultIntFFIError Run_compute(IntPtr _diplomatData, int _diplomatArg0);
+    private delegate Raw.DiplomatResultIntFFIError _DiplomatRun_compute(IntPtr _diplomatData, int _diplomatArg0);
 
     // Rust calls through these function pointers for as long as it holds a
     // trait object, so the delegates behind them stay rooted for the process.
-    private static readonly Run_notify s_run_notify = Invoke_notify;
-    private static readonly Run_compute s_run_compute = Invoke_compute;
+    private static readonly _DiplomatRun_notify s_run_notify = Invoke_notify;
+    private static readonly _DiplomatRun_compute s_run_compute = Invoke_compute;
 
     private static readonly Raw.DiplomatTraitStruct_StoredDotnetTrait.VTable s_vtable = new Raw.DiplomatTraitStruct_StoredDotnetTrait.VTable
     {
@@ -51,7 +51,7 @@ internal static class Trait_StoredDotnetTrait
     }
 
 #if __IOS__
-    [MonoPInvokeCallback(typeof(Run_notify))]
+    [MonoPInvokeCallback(typeof(_DiplomatRun_notify))]
 #endif
     private static Raw.DiplomatResultVoidFFIError Invoke_notify(IntPtr _diplomatData)
     {
@@ -92,7 +92,7 @@ internal static class Trait_StoredDotnetTrait
     }
 
 #if __IOS__
-    [MonoPInvokeCallback(typeof(Run_compute))]
+    [MonoPInvokeCallback(typeof(_DiplomatRun_compute))]
 #endif
     private static Raw.DiplomatResultIntFFIError Invoke_compute(IntPtr _diplomatData, int _diplomatArg0)
     {

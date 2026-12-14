@@ -12,14 +12,14 @@ namespace Somelib.Diplomat;
 internal static class Trait_FallibleTesterTrait
 {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate Raw.DiplomatResultVoidFFIError Run_test_void_trait_fn(IntPtr _diplomatData);
+    private delegate Raw.DiplomatResultVoidFFIError _DiplomatRun_test_void_trait_fn(IntPtr _diplomatData);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate Raw.DiplomatResultUIntFFIError Run_test_result_output(IntPtr _diplomatData, uint _diplomatArg0);
+    private delegate Raw.DiplomatResultUIntFFIError _DiplomatRun_test_result_output(IntPtr _diplomatData, uint _diplomatArg0);
 
     // Rust calls through these function pointers for as long as it holds a
     // trait object, so the delegates behind them stay rooted for the process.
-    private static readonly Run_test_void_trait_fn s_run_test_void_trait_fn = Invoke_test_void_trait_fn;
-    private static readonly Run_test_result_output s_run_test_result_output = Invoke_test_result_output;
+    private static readonly _DiplomatRun_test_void_trait_fn s_run_test_void_trait_fn = Invoke_test_void_trait_fn;
+    private static readonly _DiplomatRun_test_result_output s_run_test_result_output = Invoke_test_result_output;
 
     private static readonly Raw.DiplomatTraitStruct_FallibleTesterTrait.VTable s_vtable = new Raw.DiplomatTraitStruct_FallibleTesterTrait.VTable
     {
@@ -51,7 +51,7 @@ internal static class Trait_FallibleTesterTrait
     }
 
 #if __IOS__
-    [MonoPInvokeCallback(typeof(Run_test_void_trait_fn))]
+    [MonoPInvokeCallback(typeof(_DiplomatRun_test_void_trait_fn))]
 #endif
     private static Raw.DiplomatResultVoidFFIError Invoke_test_void_trait_fn(IntPtr _diplomatData)
     {
@@ -92,7 +92,7 @@ internal static class Trait_FallibleTesterTrait
     }
 
 #if __IOS__
-    [MonoPInvokeCallback(typeof(Run_test_result_output))]
+    [MonoPInvokeCallback(typeof(_DiplomatRun_test_result_output))]
 #endif
     private static Raw.DiplomatResultUIntFFIError Invoke_test_result_output(IntPtr _diplomatData, uint _diplomatArg0)
     {

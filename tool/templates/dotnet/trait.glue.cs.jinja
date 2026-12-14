@@ -13,13 +13,13 @@ internal static {% if needs_unsafe() %}unsafe {% endif %}class Trait_{{ stem }}
 {
     {%- for method in methods %}
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate Raw.{{ method.raw_result_type }} Run_{{ method.rust_name }}(IntPtr _diplomatData{{ method.raw_params() }});
+    private delegate Raw.{{ method.raw_result_type }} _DiplomatRun_{{ method.rust_name }}(IntPtr _diplomatData{{ method.raw_params() }});
     {%- endfor %}
 
     // Rust calls through these function pointers for as long as it holds a
     // trait object, so the delegates behind them stay rooted for the process.
     {%- for method in methods %}
-    private static readonly Run_{{ method.rust_name }} s_run_{{ method.rust_name }} = Invoke_{{ method.rust_name }};
+    private static readonly _DiplomatRun_{{ method.rust_name }} s_run_{{ method.rust_name }} = Invoke_{{ method.rust_name }};
     {%- endfor %}
 
     private static readonly Raw.DiplomatTraitStruct_{{ stem }}.VTable s_vtable = new Raw.DiplomatTraitStruct_{{ stem }}.VTable
@@ -55,7 +55,7 @@ internal static {% if needs_unsafe() %}unsafe {% endif %}class Trait_{{ stem }}
     {%- for method in methods %}
 
 #if __IOS__
-    [MonoPInvokeCallback(typeof(Run_{{ method.rust_name }}))]
+    [MonoPInvokeCallback(typeof(_DiplomatRun_{{ method.rust_name }}))]
 #endif
     private static Raw.{{ method.raw_result_type }} Invoke_{{ method.rust_name }}(IntPtr _diplomatData{{ method.raw_params() }})
     {
@@ -73,11 +73,51 @@ internal static {% if needs_unsafe() %}unsafe {% endif %}class Trait_{{ stem }}
 
         try
         {
+            {%- let owned = method.owned_opaques() %}
             if (!ReferenceEquals(global::System.Threading.Thread.CurrentThread, _diplomatBox.OwnerThread))
             {
+                {%- if owned.len() == 1 %}
+                {%- let op = owned[0] %}
+                if ({{ op.raw_name }} != null) Raw.{{ op.wrapper_type }}.Destroy({{ op.raw_name }});
+                {%- else if owned.len() > 1 %}
+                {%- for op in owned.iter() %}
+                if ({{ op.raw_name }} != null) { try { Raw.{{ op.wrapper_type }}.Destroy({{ op.raw_name }}); } catch { } }
+                {%- endfor %}
+                {%- endif %}
                 return Raw.{{ method.raw_result_type }}.FromErr({{ method.error_enum_type }}.{{ method.ffi_error_variant }});
             }
             {{ interface_name }} _diplomatInstance = ({{ interface_name }})_diplomatBox.Instance;
+            {%- if owned.len() == 1 %}
+            {%- let op = owned[0] %}
+            {%- if op.is_optional %}
+            {{ op.wrapper_type }}? {{ op.managed_var }} = {{ op.raw_name }} == null ? null : new {{ op.wrapper_type }}({{ op.raw_name }});
+            {%- else %}
+            {{ op.wrapper_type }} {{ op.managed_var }} = new {{ op.wrapper_type }}({{ op.raw_name }});
+            {%- endif %}
+            {%- else if owned.len() > 1 %}
+            {%- for op in owned.iter() %}
+            {{ op.wrapper_type }}{% if op.is_optional %}?{% endif %} {{ op.managed_var }};
+            {%- endfor %}
+            try
+            {
+                {%- for op in owned.iter() %}
+                Raw.{{ op.wrapper_type }}* {{ op.raw_var }} = {{ op.raw_name }};
+                {{ op.raw_name }} = null;
+                {%- if op.is_optional %}
+                {{ op.managed_var }} = {{ op.raw_var }} == null ? null : new {{ op.wrapper_type }}({{ op.raw_var }});
+                {%- else %}
+                {{ op.managed_var }} = new {{ op.wrapper_type }}({{ op.raw_var }});
+                {%- endif %}
+                {%- endfor %}
+            }
+            catch
+            {
+                {%- for op in owned.iter() %}
+                if ({{ op.raw_name }} != null) { try { Raw.{{ op.wrapper_type }}.Destroy({{ op.raw_name }}); } catch { } }
+                {%- endfor %}
+                throw;
+            }
+            {%- endif %}
             {%- for line in method.call_lines() %}
             {{ line }}
             {%- endfor %}

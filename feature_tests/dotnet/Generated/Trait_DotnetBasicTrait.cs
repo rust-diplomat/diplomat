@@ -12,14 +12,14 @@ namespace Somelib.Diplomat;
 internal static class Trait_DotnetBasicTrait
 {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate Raw.DiplomatResultTraitEnumStructFFIError Run_on_enum_and_struct(IntPtr _diplomatData, [MarshalAs(UnmanagedType.U1)] bool _diplomatArg0, FFIError _diplomatArg1, Raw.TraitEnumStruct _diplomatArg2);
+    private delegate Raw.DiplomatResultTraitEnumStructFFIError _DiplomatRun_on_enum_and_struct(IntPtr _diplomatData, [MarshalAs(UnmanagedType.U1)] bool _diplomatArg0, FFIError _diplomatArg1, Raw.TraitEnumStruct _diplomatArg2);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate Raw.DiplomatResultFFIErrorFFIError Run_on_enum_return(IntPtr _diplomatData);
+    private delegate Raw.DiplomatResultFFIErrorFFIError _DiplomatRun_on_enum_return(IntPtr _diplomatData);
 
     // Rust calls through these function pointers for as long as it holds a
     // trait object, so the delegates behind them stay rooted for the process.
-    private static readonly Run_on_enum_and_struct s_run_on_enum_and_struct = Invoke_on_enum_and_struct;
-    private static readonly Run_on_enum_return s_run_on_enum_return = Invoke_on_enum_return;
+    private static readonly _DiplomatRun_on_enum_and_struct s_run_on_enum_and_struct = Invoke_on_enum_and_struct;
+    private static readonly _DiplomatRun_on_enum_return s_run_on_enum_return = Invoke_on_enum_return;
 
     private static readonly Raw.DiplomatTraitStruct_DotnetBasicTrait.VTable s_vtable = new Raw.DiplomatTraitStruct_DotnetBasicTrait.VTable
     {
@@ -51,7 +51,7 @@ internal static class Trait_DotnetBasicTrait
     }
 
 #if __IOS__
-    [MonoPInvokeCallback(typeof(Run_on_enum_and_struct))]
+    [MonoPInvokeCallback(typeof(_DiplomatRun_on_enum_and_struct))]
 #endif
     private static Raw.DiplomatResultTraitEnumStructFFIError Invoke_on_enum_and_struct(IntPtr _diplomatData, [MarshalAs(UnmanagedType.U1)] bool _diplomatArg0, FFIError _diplomatArg1, Raw.TraitEnumStruct _diplomatArg2)
     {
@@ -93,7 +93,7 @@ internal static class Trait_DotnetBasicTrait
     }
 
 #if __IOS__
-    [MonoPInvokeCallback(typeof(Run_on_enum_return))]
+    [MonoPInvokeCallback(typeof(_DiplomatRun_on_enum_return))]
 #endif
     private static Raw.DiplomatResultFFIErrorFFIError Invoke_on_enum_return(IntPtr _diplomatData)
     {

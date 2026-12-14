@@ -5978,8 +5978,8 @@ mod test {
     }
 
     #[test]
-    fn trait_rejects_disabled_types_unsupported_slices_and_opaques() {
-        let (files, errors) = run_dotnet(quote! {
+    fn trait_rejects_disabled_types_unsupported_slices_and_borrowed_opaques() {
+        let (files, errors) = run_dotnet_with_callback_refs(quote! {
             #[diplomat::bridge]
             mod ffi {
                 pub enum TraitErr {
@@ -5992,11 +5992,19 @@ mod test {
                     A,
                 }
 
+                #[diplomat::attr(dotnet, disable)]
+                #[diplomat::opaque]
+                pub struct HiddenOpaque;
+
                 #[diplomat::opaque]
                 pub struct Item;
 
                 pub trait UsesHidden {
                     fn f(&self, e: HiddenEnum) -> Result<(), TraitErr>;
+                }
+
+                pub trait UsesHiddenOpaque {
+                    fn f(&self, item: Box<HiddenOpaque>) -> Result<(), TraitErr>;
                 }
 
                 pub trait UsesMutSlice {
@@ -6007,8 +6015,8 @@ mod test {
                     fn f(&self, buf: &[i32]) -> Result<(), TraitErr>;
                 }
 
-                pub trait UsesOpaque {
-                    fn f(&self, item: Box<Item>) -> Result<(), TraitErr>;
+                pub trait UsesBorrowedOpaque {
+                    fn f(&self, item: &Item) -> Result<(), TraitErr>;
                 }
 
                 pub trait ReturnsOption {
@@ -6020,6 +6028,10 @@ mod test {
         assert!(
             errors.iter().any(|e| e.contains("disabled enum")),
             "expected disabled enum diagnostic, got: {errors:?}"
+        );
+        assert!(
+            errors.iter().any(|e| e.contains("disabled opaque")),
+            "expected disabled opaque diagnostic, got: {errors:?}"
         );
         assert!(
             errors
@@ -6037,7 +6049,7 @@ mod test {
             errors
                 .iter()
                 .any(|e| e.contains("unsupported parameter type")),
-            "expected opaque parameter rejection, got: {errors:?}"
+            "expected borrowed opaque parameter rejection, got: {errors:?}"
         );
         assert!(
             errors
@@ -6046,10 +6058,91 @@ mod test {
             "expected unsupported Ok return rejection, got: {errors:?}"
         );
         assert!(!files.contains_key("UsesHidden.cs"));
+        assert!(!files.contains_key("UsesHiddenOpaque.cs"));
         assert!(!files.contains_key("UsesMutSlice.cs"));
         assert!(!files.contains_key("UsesUnsupportedSliceElem.cs"));
-        assert!(!files.contains_key("UsesOpaque.cs"));
+        assert!(!files.contains_key("UsesBorrowedOpaque.cs"));
         assert!(!files.contains_key("ReturnsOption.cs"));
+    }
+
+    #[test]
+    fn trait_owned_opaque_params_emit_safe_wrapping_and_wrong_thread_destroy() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum TraitErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                #[diplomat::opaque]
+                pub struct Item;
+
+                pub trait OpaqueSink {
+                    fn take_one(&self, item: Box<Item>) -> Result<(), TraitErr>;
+                    fn take_opt(&self, item: Option<Box<Item>>) -> Result<(), TraitErr>;
+                    fn take_two(
+                        &self,
+                        label: &str,
+                        first: Box<Item>,
+                        second: Option<Box<Item>>,
+                    ) -> Result<i32, TraitErr>;
+                }
+
+                pub trait DuplicateNullableOverload {
+                    #[diplomat::attr(dotnet, rename = "Take")]
+                    fn take_req(&self, item: Box<Item>) -> Result<(), TraitErr>;
+                    #[diplomat::attr(dotnet, rename = "Take")]
+                    fn take_opt(&self, item: Option<Box<Item>>) -> Result<(), TraitErr>;
+                }
+            }
+        });
+
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("duplicate C# interface method signature")),
+            "expected CS0111 duplicate signature rejection for Item vs Item?, got: {errors:?}"
+        );
+        assert!(!files.contains_key("DuplicateNullableOverload.cs"));
+
+        let iface = files.get("OpaqueSink.cs").expect("expected OpaqueSink.cs");
+        for expected in [
+            "void TakeOne(Item item);",
+            "void TakeOpt(Item? item);",
+            "int TakeTwo(DiplomatUtf8Span label, Item first, Item? second);",
+        ] {
+            assert!(
+                iface.contains(expected),
+                "missing `{expected}` in:\n{iface}"
+            );
+        }
+
+        let glue = files
+            .get("Trait_OpaqueSink.cs")
+            .expect("expected Trait_OpaqueSink.cs");
+        for expected in [
+            "internal static unsafe class Trait_OpaqueSink",
+            "private delegate Raw.DiplomatResultVoidTraitErr _DiplomatRun_take_one(IntPtr _diplomatData, Raw.Item* _diplomatArg0);",
+            "private delegate Raw.DiplomatResultIntTraitErr _DiplomatRun_take_two(IntPtr _diplomatData, DiplomatSliceU8 _diplomatArg0, Raw.Item* _diplomatArg1, Raw.Item* _diplomatArg2);",
+            "Item _diplomatManagedArg0 = new Item(_diplomatArg0);",
+            "Item? _diplomatManagedArg0 = _diplomatArg0 == null ? null : new Item(_diplomatArg0);",
+            "Raw.Item* _diplomatRawArg1 = _diplomatArg1;",
+            "_diplomatArg1 = null;",
+            "if (_diplomatArg1 != null) { try { Raw.Item.Destroy(_diplomatArg1); } catch { } }",
+            "if (_diplomatArg2 != null) { try { Raw.Item.Destroy(_diplomatArg2); } catch { } }",
+        ] {
+            assert!(glue.contains(expected), "missing `{expected}` in:\n{glue}");
+        }
+        // Wrong-thread guard must destroy owned opaques before returning Err(Ffi).
+        assert!(
+            glue.matches(
+                "if (_diplomatArg1 != null) { try { Raw.Item.Destroy(_diplomatArg1); } catch { } }"
+            )
+            .count()
+                == 2,
+            "expected Raw.Item.Destroy(_diplomatArg1) in both wrong-thread guard and catch rollback:\n{glue}"
+        );
     }
 
     #[test]
@@ -6099,7 +6192,7 @@ mod test {
             .expect("expected Trait_SpanHandler.cs");
         for expected in [
             "internal static unsafe class Trait_SpanHandler",
-            "private delegate Raw.DiplomatResultBoolTraitErr Run_on_all(IntPtr _diplomatData, DiplomatSliceU8 _diplomatArg0, DiplomatSliceU16 _diplomatArg1, DiplomatSliceU8 _diplomatArg2, DiplomatSliceU8 _diplomatArg3, DiplomatSliceU16 _diplomatArg4, DiplomatSliceU32 _diplomatArg5);",
+            "private delegate Raw.DiplomatResultBoolTraitErr _DiplomatRun_on_all(IntPtr _diplomatData, DiplomatSliceU8 _diplomatArg0, DiplomatSliceU16 _diplomatArg1, DiplomatSliceU8 _diplomatArg2, DiplomatSliceU8 _diplomatArg3, DiplomatSliceU16 _diplomatArg4, DiplomatSliceU32 _diplomatArg5);",
             "new DiplomatUtf8Span(_diplomatArg0.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(_diplomatArg0.Ptr, checked((int)_diplomatArg0.Len)))",
             "_diplomatArg1.Len == 0 ? ReadOnlySpan<char>.Empty : new ReadOnlySpan<char>(_diplomatArg1.Ptr, checked((int)_diplomatArg1.Len))",
             "_diplomatArg4.Len == 0 ? ReadOnlySpan<ushort>.Empty : new ReadOnlySpan<ushort>((ushort*)_diplomatArg4.Ptr, checked((int)_diplomatArg4.Len))",
