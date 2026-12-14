@@ -9,7 +9,7 @@ using ObjCRuntime;
 
 namespace {{ namespace }}.Diplomat;
 
-internal static class Trait_{{ stem }}
+internal static {% if needs_unsafe() %}unsafe {% endif %}class Trait_{{ stem }}
 {
     {%- for method in methods %}
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

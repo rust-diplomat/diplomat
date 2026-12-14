@@ -22,4 +22,7 @@ internal partial struct DotnetTraitRunner
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "DotnetTraitRunner_write_with_trait", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidFFIError WriteWithTrait(DiplomatTraitStruct_StoredDotnetTrait t, int x, DiplomatWrite* writeable);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "DotnetTraitRunner_run_slices_trait", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultBoolFFIError RunSlicesTrait(DiplomatTraitStruct_DotnetSliceTrait t, [MarshalAs(UnmanagedType.U1)] bool empty);
 }

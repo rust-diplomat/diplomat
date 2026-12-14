@@ -3486,6 +3486,75 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
         Some(enum_checks)
     }
 
+    pub(super) fn lower_borrowed_slice_callback_param(
+        &self,
+        slice: &hir::Slice<hir::OutputOnly>,
+        raw_name: &str,
+        context: &str,
+    ) -> Option<(String, &'static str, String, bool)> {
+        match slice {
+            hir::Slice::Str(Some(_), hir::StringEncoding::Utf8) => {
+                let span_expr = format!(
+                    "{raw_name}.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>({raw_name}.Ptr, checked((int){raw_name}.Len))"
+                );
+                Some((
+                    "DiplomatUtf8Span".to_string(),
+                    "DiplomatSliceU8",
+                    format!("new DiplomatUtf8Span({span_expr})"),
+                    true,
+                ))
+            }
+            hir::Slice::Str(Some(_), hir::StringEncoding::UnvalidatedUtf8) => Some((
+                "ReadOnlySpan<byte>".to_string(),
+                "DiplomatSliceU8",
+                format!(
+                    "{raw_name}.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>({raw_name}.Ptr, checked((int){raw_name}.Len))"
+                ),
+                false,
+            )),
+            hir::Slice::Str(Some(_), hir::StringEncoding::UnvalidatedUtf16) => Some((
+                "ReadOnlySpan<char>".to_string(),
+                "DiplomatSliceU16",
+                format!(
+                    "{raw_name}.Len == 0 ? ReadOnlySpan<char>.Empty : new ReadOnlySpan<char>({raw_name}.Ptr, checked((int){raw_name}.Len))"
+                ),
+                false,
+            )),
+            hir::Slice::Primitive(MaybeOwn::Borrow(borrow), prim)
+                if borrow.mutability == hir::Mutability::Immutable =>
+            {
+                let (element, raw, ptr) = match self.lower_primitive(prim)? {
+                    DotnetPrimitives::Byte => ("byte", "DiplomatSliceU8", format!("{raw_name}.Ptr")),
+                    // `DiplomatSliceU16` types its pointer for UTF-16 text.
+                    DotnetPrimitives::UShort => (
+                        "ushort",
+                        "DiplomatSliceU16",
+                        format!("(ushort*){raw_name}.Ptr"),
+                    ),
+                    DotnetPrimitives::UInt => ("uint", "DiplomatSliceU32", format!("{raw_name}.Ptr")),
+                    other => {
+                        self.errors.push_error(format!(
+                            "[.NET backend] {context} takes an unsupported slice element type \
+                             `{other}`; `&[u8]`, `&[u16]` and `&[u32]` are supported"
+                        ));
+                        return None;
+                    }
+                };
+                let span = format!("ReadOnlySpan<{element}>");
+                let managed_expr = format!(
+                    "{raw_name}.Len == 0 ? {span}.Empty : new {span}({ptr}, checked((int){raw_name}.Len))"
+                );
+                Some((span, raw, managed_expr, false))
+            }
+            other => {
+                self.errors.push_error(format!(
+                    "[.NET backend] {context} takes an unsupported slice parameter `{other:?}`"
+                ));
+                None
+            }
+        }
+    }
+
     fn lower_callback_value(
         &self,
         ty: &hir::Type<hir::InputOnly>,
@@ -3648,69 +3717,13 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                     }
                 },
                 hir::Type::Slice(slice) => {
-                    let (delegate_arg, raw, managed_expr) = match slice {
-                        hir::Slice::Str(_, hir::StringEncoding::Utf8) => {
-                            uses_utf8_span = true;
-                            let span_expr = format!(
-                                "{name}.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>({name}.Ptr, checked((int){name}.Len))"
-                            );
-                            (
-                                "DiplomatUtf8Span".to_string(),
-                                "DiplomatSliceU8",
-                                format!("new DiplomatUtf8Span({span_expr})"),
-                            )
-                        }
-                        hir::Slice::Str(_, hir::StringEncoding::UnvalidatedUtf8) => (
-                            "ReadOnlySpan<byte>".to_string(),
-                            "DiplomatSliceU8",
-                            format!(
-                                "{name}.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>({name}.Ptr, checked((int){name}.Len))"
-                            ),
-                        ),
-                        hir::Slice::Str(_, hir::StringEncoding::UnvalidatedUtf16) => (
-                            "ReadOnlySpan<char>".to_string(),
-                            "DiplomatSliceU16",
-                            format!(
-                                "{name}.Len == 0 ? ReadOnlySpan<char>.Empty : new ReadOnlySpan<char>({name}.Ptr, checked((int){name}.Len))"
-                            ),
-                        ),
-                        hir::Slice::Primitive(MaybeOwn::Borrow(borrow), prim)
-                            if borrow.mutability == hir::Mutability::Immutable =>
-                        {
-                            let (element, raw, ptr) = match self.lower_primitive(prim)? {
-                                DotnetPrimitives::Byte => {
-                                    ("byte", "DiplomatSliceU8", format!("{name}.Ptr"))
-                                }
-                                // `DiplomatSliceU16` types its pointer for UTF-16 text.
-                                DotnetPrimitives::UShort => {
-                                    ("ushort", "DiplomatSliceU16", format!("(ushort*){name}.Ptr"))
-                                }
-                                DotnetPrimitives::UInt => {
-                                    ("uint", "DiplomatSliceU32", format!("{name}.Ptr"))
-                                }
-                                other => {
-                                    self.errors.push_error(format!(
-                                        "[.NET backend] callback `{arg_name}` takes an \
-                                         unsupported slice element type `{other}`; `&[u8]`, \
-                                         `&[u16]` and `&[u32]` are supported"
-                                    ));
-                                    return None;
-                                }
-                            };
-                            let span = format!("ReadOnlySpan<{element}>");
-                            let managed_expr = format!(
-                                "{name}.Len == 0 ? {span}.Empty : new {span}({ptr}, checked((int){name}.Len))"
-                            );
-                            (span, raw, managed_expr)
-                        }
-                        other => {
-                            self.errors.push_error(format!(
-                                "[.NET backend] callback `{arg_name}` takes an unsupported slice \
-                                 parameter `{other:?}`"
-                            ));
-                            return None;
-                        }
-                    };
+                    let (delegate_arg, raw, managed_expr, param_uses_utf8_span) = self
+                        .lower_borrowed_slice_callback_param(
+                            slice,
+                            &name,
+                            &format!("callback `{arg_name}`"),
+                        )?;
+                    uses_utf8_span |= param_uses_utf8_span;
                     takes_span = true;
                     param_needs_unsafe = true;
                     (delegate_arg, format!("{raw} {name}"), managed_expr)

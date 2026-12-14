@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Somelib;
+using Somelib.Diplomat;
 using Xunit;
 
 namespace Somelib.FeatureTests;
@@ -406,5 +407,104 @@ public class TraitTests
         public void Notify() => _notify?.Invoke();
 
         public int Compute(int x) => _compute();
+    }
+
+    private sealed class RecordingSliceTrait : DotnetSliceTrait
+    {
+        public byte[]? U8s;
+        public ushort[]? U16s;
+        public uint[]? U32s;
+        public byte[]? Utf8Bytes;
+        public int Utf8ByteLength;
+        public bool Utf8IsEmpty;
+        public string? Text;
+        public byte[]? RawUtf8;
+        public string? RawUtf16;
+        public string? VoidText;
+        public byte[]? VoidBytes;
+        public int SlicesCalls;
+        public Action? OnVoidAction;
+
+        public bool OnSlices(
+            ReadOnlySpan<byte> u8s,
+            ReadOnlySpan<ushort> u16s,
+            ReadOnlySpan<uint> u32s,
+            DiplomatUtf8Span text,
+            ReadOnlySpan<byte> rawUtf8,
+            ReadOnlySpan<char> rawUtf16)
+        {
+            SlicesCalls++;
+            U8s = u8s.ToArray();
+            U16s = u16s.ToArray();
+            U32s = u32s.ToArray();
+            Utf8Bytes = text.Bytes.ToArray();
+            Utf8ByteLength = text.ByteLength;
+            Utf8IsEmpty = text.IsEmpty;
+            Text = text.ToString();
+            RawUtf8 = rawUtf8.ToArray();
+            RawUtf16 = rawUtf16.ToString();
+            return !text.IsEmpty;
+        }
+
+        public void OnVoidSpan(DiplomatUtf8Span text, ReadOnlySpan<byte> bytes)
+        {
+            VoidText = text.ToString();
+            VoidBytes = bytes.ToArray();
+            OnVoidAction?.Invoke();
+        }
+    }
+
+    [Fact]
+    public void Trait_ZeroCopyStringAndSliceParams_NonEmptyAndEmpty()
+    {
+        var nonEmpty = new RecordingSliceTrait();
+        Assert.True(DotnetTraitRunner.RunSlicesTrait(nonEmpty, empty: false));
+        Assert.Equal("hello", nonEmpty.VoidText);
+        Assert.Equal(new byte[] { 9, 8, 7 }, nonEmpty.VoidBytes);
+        Assert.Equal(new byte[] { 1, 2, 255 }, nonEmpty.U8s);
+        Assert.Equal(new ushort[] { 10, 65535 }, nonEmpty.U16s);
+        Assert.Equal(new uint[] { 100, 0xDEAD_BEEFu }, nonEmpty.U32s);
+        Assert.Equal("你好😀", nonEmpty.Text);
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes("你好😀"), nonEmpty.Utf8Bytes);
+        Assert.Equal(10, nonEmpty.Utf8ByteLength);
+        Assert.False(nonEmpty.Utf8IsEmpty);
+        Assert.Equal(new byte[] { 0xff, 0x00, (byte)'r', (byte)'a', (byte)'w' }, nonEmpty.RawUtf8);
+        Assert.Equal("hi😀", nonEmpty.RawUtf16);
+
+        var empty = new RecordingSliceTrait();
+        Assert.False(DotnetTraitRunner.RunSlicesTrait(empty, empty: true));
+        Assert.Equal(string.Empty, empty.VoidText);
+        Assert.Empty(empty.VoidBytes!);
+        Assert.Empty(empty.U8s!);
+        Assert.Empty(empty.U16s!);
+        Assert.Empty(empty.U32s!);
+        Assert.Equal(string.Empty, empty.Text);
+        Assert.Empty(empty.Utf8Bytes!);
+        Assert.Equal(0, empty.Utf8ByteLength);
+        Assert.True(empty.Utf8IsEmpty);
+        Assert.Empty(empty.RawUtf8!);
+        Assert.Equal(string.Empty, empty.RawUtf16);
+    }
+
+    [Fact]
+    public void Trait_ZeroCopySpanVoidMethod_PropagatesErrors()
+    {
+        var userErrImpl = new RecordingSliceTrait
+        {
+            OnVoidAction = () => throw new FFIErrorException(FFIError.User),
+        };
+        FFIErrorException userErr = Assert.Throws<FFIErrorException>(() =>
+            DotnetTraitRunner.RunSlicesTrait(userErrImpl, empty: false));
+        Assert.Equal(FFIError.User, userErr.Inner);
+        Assert.Equal(0, userErrImpl.SlicesCalls);
+
+        var boomImpl = new RecordingSliceTrait
+        {
+            OnVoidAction = () => throw new InvalidOperationException("span-void-boom"),
+        };
+        FFIErrorException boom = Assert.Throws<FFIErrorException>(() =>
+            DotnetTraitRunner.RunSlicesTrait(boomImpl, empty: false));
+        Assert.Equal(FFIError.Ffi, boom.Inner);
+        Assert.Equal(0, boomImpl.SlicesCalls);
     }
 }

@@ -454,6 +454,7 @@ pub(crate) fn run<'tcx>(
     // Lower traits first so methods accepting `impl Trait` can resolve valid
     // trait stems and fail cleanly for rejected traits.
     let rendered_traits = ctx.render_all_traits();
+    let traits_use_utf8_span = rendered_traits.iter().any(|t| t.uses_utf8_span);
     if !rendered_traits.is_empty() {
         add_cs_file(
             &files,
@@ -729,7 +730,7 @@ pub(crate) fn run<'tcx>(
             .expect("DiplomatCallback template render failed"),
         );
     }
-    if callbacks.values().any(|c| c.uses_utf8_span) {
+    if traits_use_utf8_span || callbacks.values().any(|c| c.uses_utf8_span) {
         add_cs_file(
             &files,
             "DiplomatUtf8Span.cs".to_string(),
@@ -5977,7 +5978,7 @@ mod test {
     }
 
     #[test]
-    fn trait_rejects_disabled_types_slices_and_opaques() {
+    fn trait_rejects_disabled_types_unsupported_slices_and_opaques() {
         let (files, errors) = run_dotnet(quote! {
             #[diplomat::bridge]
             mod ffi {
@@ -5998,8 +5999,12 @@ mod test {
                     fn f(&self, e: HiddenEnum) -> Result<(), TraitErr>;
                 }
 
-                pub trait UsesSlice {
-                    fn f(&self, buf: &[u8]) -> Result<(), TraitErr>;
+                pub trait UsesMutSlice {
+                    fn f(&self, buf: &mut [u8]) -> Result<(), TraitErr>;
+                }
+
+                pub trait UsesUnsupportedSliceElem {
+                    fn f(&self, buf: &[i32]) -> Result<(), TraitErr>;
                 }
 
                 pub trait UsesOpaque {
@@ -6019,10 +6024,20 @@ mod test {
         assert!(
             errors
                 .iter()
-                .filter(|e| e.contains("unsupported parameter type"))
-                .count()
-                >= 2,
-            "expected slice and opaque parameter rejections, got: {errors:?}"
+                .any(|e| e.contains("unsupported slice parameter")),
+            "expected mutable slice rejection, got: {errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("unsupported slice element type")),
+            "expected &[i32] element type rejection, got: {errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("unsupported parameter type")),
+            "expected opaque parameter rejection, got: {errors:?}"
         );
         assert!(
             errors
@@ -6031,9 +6046,109 @@ mod test {
             "expected unsupported Ok return rejection, got: {errors:?}"
         );
         assert!(!files.contains_key("UsesHidden.cs"));
-        assert!(!files.contains_key("UsesSlice.cs"));
+        assert!(!files.contains_key("UsesMutSlice.cs"));
+        assert!(!files.contains_key("UsesUnsupportedSliceElem.cs"));
         assert!(!files.contains_key("UsesOpaque.cs"));
         assert!(!files.contains_key("ReturnsOption.cs"));
+    }
+
+    #[test]
+    fn trait_zero_copy_string_and_slice_params_emit_spans_and_utf8_span() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum TraitErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                pub trait SpanHandler {
+                    fn on_all(
+                        &self,
+                        text: &str,
+                        utf16: &DiplomatStr16,
+                        raw_utf8: &DiplomatStr,
+                        u8s: &[u8],
+                        u16s: &[u16],
+                        u32s: &[u32],
+                    ) -> Result<bool, TraitErr>;
+                }
+            }
+        });
+
+        assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+        // Even with zero callbacks in the bridge, a `&str` trait param must emit `DiplomatUtf8Span.cs`.
+        assert!(
+            files.contains_key("DiplomatUtf8Span.cs"),
+            "expected DiplomatUtf8Span.cs when only a trait uses `&str`"
+        );
+
+        let iface = files
+            .get("SpanHandler.cs")
+            .expect("expected SpanHandler.cs");
+        assert!(iface.contains("using Somelib.Diplomat;"), "got:\n{iface}");
+        assert!(
+            iface.contains(
+                "bool OnAll(DiplomatUtf8Span text, ReadOnlySpan<char> utf16, ReadOnlySpan<byte> rawUtf8, ReadOnlySpan<byte> u8s, ReadOnlySpan<ushort> u16s, ReadOnlySpan<uint> u32s);"
+            ),
+            "unexpected interface signature:\n{iface}"
+        );
+
+        let glue = files
+            .get("Trait_SpanHandler.cs")
+            .expect("expected Trait_SpanHandler.cs");
+        for expected in [
+            "internal static unsafe class Trait_SpanHandler",
+            "private delegate Raw.DiplomatResultBoolTraitErr Run_on_all(IntPtr _diplomatData, DiplomatSliceU8 _diplomatArg0, DiplomatSliceU16 _diplomatArg1, DiplomatSliceU8 _diplomatArg2, DiplomatSliceU8 _diplomatArg3, DiplomatSliceU16 _diplomatArg4, DiplomatSliceU32 _diplomatArg5);",
+            "new DiplomatUtf8Span(_diplomatArg0.Len == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(_diplomatArg0.Ptr, checked((int)_diplomatArg0.Len)))",
+            "_diplomatArg1.Len == 0 ? ReadOnlySpan<char>.Empty : new ReadOnlySpan<char>(_diplomatArg1.Ptr, checked((int)_diplomatArg1.Len))",
+            "_diplomatArg4.Len == 0 ? ReadOnlySpan<ushort>.Empty : new ReadOnlySpan<ushort>((ushort*)_diplomatArg4.Ptr, checked((int)_diplomatArg4.Len))",
+            "_diplomatArg5.Len == 0 ? ReadOnlySpan<uint>.Empty : new ReadOnlySpan<uint>(_diplomatArg5.Ptr, checked((int)_diplomatArg5.Len))",
+        ] {
+            assert!(glue.contains(expected), "missing `{expected}` in:\n{glue}");
+        }
+    }
+
+    #[test]
+    fn trait_slice_only_omits_utf8_span_and_duplicate_byte_span_signature_is_rejected() {
+        let (files, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum TraitErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                pub trait BytesOnly {
+                    fn feed(&self, data: &[u8]) -> Result<(), TraitErr>;
+                }
+
+                pub trait DuplicateByteSpan {
+                    #[diplomat::attr(dotnet, rename = "Feed")]
+                    fn feed_str(&self, data: &DiplomatStr) -> Result<(), TraitErr>;
+                    #[diplomat::attr(dotnet, rename = "Feed")]
+                    fn feed_bytes(&self, data: &[u8]) -> Result<(), TraitErr>;
+                }
+            }
+        });
+
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("duplicate C# interface method signature")),
+            "expected duplicate ReadOnlySpan<byte> overload rejection, got: {errors:?}"
+        );
+        assert!(!files.contains_key("DiplomatUtf8Span.cs"));
+        assert!(!files.contains_key("DuplicateByteSpan.cs"));
+        let iface = files.get("BytesOnly.cs").expect("expected BytesOnly.cs");
+        assert!(!iface.contains("using Somelib.Diplomat;"), "got:\n{iface}");
+        let glue = files
+            .get("Trait_BytesOnly.cs")
+            .expect("expected Trait_BytesOnly.cs");
+        assert!(
+            glue.contains("internal static unsafe class Trait_BytesOnly"),
+            "got:\n{glue}"
+        );
     }
 
     #[test]
