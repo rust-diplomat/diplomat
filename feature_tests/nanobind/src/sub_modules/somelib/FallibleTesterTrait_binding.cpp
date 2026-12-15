@@ -126,7 +126,7 @@ void add_FallibleTesterTrait_binding(nb::module_ mod) {
     nb::class_<somelib::FallibleTesterTrait> base(mod, "FallibleTesterTrait_PyBase", nb::sig("from abc import abstractmethod\nclass FallibleTesterTrait_PyBase()"));
     base.def("__init__", [](){
         PyErr_SetString(PyExc_TypeError, "Do not extend FallibleTesterTrait_PyBase, please extend FallibleTesterTrait.");
-    });
+    }, nb::sig("def __init__(self) -> None"));
     // Allocate slots for both __new__ and __init__, Nanobind does not allow you to bind both without using slots.
     PyType_Slot FallibleTesterTrait_PyImpl_slots[] = {
         {Py_tp_init, (void*) FallibleTesterTrait_PyImpl::init},
@@ -138,11 +138,11 @@ void add_FallibleTesterTrait_binding(nb::module_ mod) {
     
     tr.def("test_void_trait_fn", [](){
         PyErr_SetString(PyExc_TypeError, "Abstract method test_void_trait_fn called. Please implement.");
-    }, nb::sig("@abstractmethod\ndef test_void_trait_fn() -> None"));
+    }, nb::sig("@abstractmethod\ndef test_void_trait_fn(self) -> None"));
     
     tr.def("test_result_output", [](){
         PyErr_SetString(PyExc_TypeError, "Abstract method test_result_output called. Please implement.");
-    }, nb::sig("@abstractmethod\ndef test_result_output( x : int ) -> int"));
+    }, nb::sig("@abstractmethod\ndef test_result_output(self, x: int) -> int"));
 }
 
 } 

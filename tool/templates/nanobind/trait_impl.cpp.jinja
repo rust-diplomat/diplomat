@@ -85,7 +85,7 @@ class {{trait_name_unnamespaced}}_PyImpl : public {{trait_name}} {
 nb::class_<{{trait_name}}> base(mod, "{{trait_name_unnamespaced}}_PyBase", nb::sig("from abc import abstractmethod\nclass {{trait_name_unnamespaced}}_PyBase()"));
 base.def("__init__", [](){
     PyErr_SetString(PyExc_TypeError, "Do not extend {{trait_name_unnamespaced}}_PyBase, please extend {{trait_name_unnamespaced}}.");
-});
+}, nb::sig("def __init__(self) -> None"));
 // Allocate slots for both __new__ and __init__, Nanobind does not allow you to bind both without using slots.
 PyType_Slot {{trait_name_unnamespaced}}_PyImpl_slots[] = {
     {Py_tp_init, (void*) {{trait_name_unnamespaced}}_PyImpl::init},
@@ -97,5 +97,5 @@ nb::class_<{{trait_name_unnamespaced}}_PyImpl, {{trait_name}}> tr(mod, "{{trait_
 {% for m in methods %}
 tr.def("{{m.name}}", [](){
     PyErr_SetString(PyExc_TypeError, "Abstract method {{m.name}} called. Please implement.");
-}, nb::sig("@abstractmethod\ndef {{m.name}}({% for p in m.python_params %} {{p.0}} : {{p.1}} {% endfor %}) -> {{m.python_return_name}}"){% if let Some(d) = m.docs %}, {{d}}{% endif%});
+}, nb::sig("@abstractmethod\ndef {{m.name}}(self{% for p in m.python_params %}, {{p.0}}: {{p.1}}{% endfor %}) -> {{m.python_return_name}}"){% if let Some(d) = m.docs %}, {{d}}{% endif%});
 {% endfor %}
