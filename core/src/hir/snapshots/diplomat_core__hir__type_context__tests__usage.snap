@@ -1,5 +1,6 @@
 ---
 source: core/src/hir/type_context.rs
+assertion_line: 2044
 expression: tcx
 ---
 TypeContext {
@@ -1107,6 +1108,7 @@ TypeContext {
                                     name: None,
                                     attrs: None,
                                     docs: None,
+                                    is_static: false,
                                 },
                             ),
                             attrs: Attrs {

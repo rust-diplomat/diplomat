@@ -2,6 +2,7 @@ use serde::Serialize;
 use syn::spanned::Spanned;
 
 use crate::ast::idents::{FromWithSpan, IntoWithSpan, SpanLocation};
+use crate::ast::logging::{create_report, AstReport};
 use crate::ast::types::OwnedSpannedTypeName;
 
 use super::docs::Docs;
@@ -18,6 +19,7 @@ pub struct Trait {
     pub attrs: Attrs,
     pub is_sync: bool,
     pub is_send: bool,
+    pub is_static: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Serialize, Debug)]
@@ -118,30 +120,52 @@ impl Trait {
                 });
             }
         }
-        let (mut is_sync, mut is_send) = (false, false);
+        if let Some(where_clause) = trt
+            .generics
+            .where_clause
+            .as_ref()
+            .filter(|wc| !wc.predicates.is_empty())
+        {
+            create_report(AstReport::new(
+                "Where clauses are not supported on Diplomat traits.".into(),
+                Some(where_clause.span().spanned_into(module_location)),
+                "Only std::marker::Send, std::marker::Sync, and 'static supertraits are supported."
+                    .into(),
+                vec![],
+            ));
+        }
+
+        let (mut is_sync, mut is_send, mut is_static) = (false, false, false);
         for supertrait in &trt.supertraits {
-            if let syn::TypeParamBound::Trait(syn::TraitBound {
-                path: syn::Path { segments, .. },
-                ..
-            }) = supertrait
-            {
-                let mut seg_iter = segments.iter();
-                if let Some(syn::PathSegment { ident, .. }) = seg_iter.next() {
-                    if *ident != "std" {
-                        continue;
-                    }
-                }
-                if let Some(syn::PathSegment { ident, .. }) = seg_iter.next() {
-                    if *ident != "marker" {
-                        continue;
-                    }
-                }
-                if let Some(syn::PathSegment { ident, .. }) = seg_iter.next() {
-                    if *ident == "Send" {
+            match supertrait {
+                syn::TypeParamBound::Trait(syn::TraitBound {
+                    lifetimes: None,
+                    maybe: None,
+                    path: syn::Path { segments, .. },
+                    ..
+                }) if segments.len() == 3
+                    && segments.iter().all(|s| s.arguments.is_none())
+                    && segments[0].ident == "std"
+                    && segments[1].ident == "marker"
+                    && (segments[2].ident == "Send" || segments[2].ident == "Sync") =>
+                {
+                    if segments[2].ident == "Send" {
                         is_send = true;
-                    } else if *ident == "Sync" {
+                    } else {
                         is_sync = true;
                     }
+                }
+                syn::TypeParamBound::Lifetime(syn::Lifetime { ident, .. }) if ident == "static" => {
+                    is_static = true;
+                }
+                _ => {
+                    create_report(AstReport::new(
+                        "Unsupported supertrait on Diplomat trait.".into(),
+                        Some(supertrait.span().spanned_into(module_location)),
+                        "Only std::marker::Send, std::marker::Sync, and 'static are supported."
+                            .into(),
+                        vec![],
+                    ));
                 }
             }
         }
@@ -154,6 +178,7 @@ impl Trait {
             attrs,
             is_send,
             is_sync,
+            is_static,
         }
     }
 }

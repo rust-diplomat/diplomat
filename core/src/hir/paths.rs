@@ -30,6 +30,8 @@ pub struct StructPath<P: TyPosition = Everywhere> {
 pub struct TraitPath {
     pub lifetimes: Lifetimes,
     pub tcx_id: TraitId,
+    /// True when bounded by `'static` (via `impl Trait + 'static` or `trait Trait: 'static`).
+    pub is_static: bool,
 }
 
 /// Non-instantiable enum to denote the trait path in
@@ -254,7 +256,11 @@ impl EnumPath {
 
 impl TraitPath {
     /// Returns a new [`TraitPath`].
-    pub(super) fn new(lifetimes: Lifetimes, tcx_id: TraitId) -> Self {
-        Self { lifetimes, tcx_id }
+    pub(super) fn new(lifetimes: Lifetimes, tcx_id: TraitId, is_static: bool) -> Self {
+        Self {
+            lifetimes,
+            tcx_id,
+            is_static,
+        }
     }
 }
