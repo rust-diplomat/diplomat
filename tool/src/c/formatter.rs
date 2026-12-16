@@ -153,8 +153,16 @@ impl<'tcx> CFormatter<'tcx> {
     /// it directly. (We can potentially add a #define guard that makes this actually private, if needed)
     pub fn fmt_decl_header_path(&self, id: SymbolId) -> String {
         let type_name = match id {
-            SymbolId::TypeId(id) => self.fmt_type_name(id),
-            SymbolId::TraitId(id) => self.fmt_trait_name(id),
+            SymbolId::TypeId(id) => {
+                format!("{}{}", if let Some(i) = id.get_import_id().and_then(|i| {
+                    self.tcx.get_import_name(i)
+                }) {
+                    format!("{}/", i)
+                } else {
+                    "".into()
+                }, self.fmt_type_name(id))
+            },
+            SymbolId::TraitId(id) => self.fmt_trait_name(id).to_string(),
             _ => panic!("Unexpected symbol ID type"),
         };
         format!("{type_name}.d.h")
@@ -162,8 +170,16 @@ impl<'tcx> CFormatter<'tcx> {
     /// Resolve and format the name of a type for use in header names: impl version
     pub fn fmt_impl_header_path(&self, id: SymbolId) -> String {
         let type_name = match id {
-            SymbolId::TypeId(id) => self.fmt_type_name(id),
-            SymbolId::TraitId(id) => self.fmt_trait_name(id),
+            SymbolId::TypeId(id) => {
+                format!("{}{}", if let Some(i) = id.get_import_id().and_then(|i| {
+                    self.tcx.get_import_name(i)
+                }) {
+                    format!("{i}/")
+                } else {
+                    "".into()
+                }, self.fmt_type_name(id))
+            },
+            SymbolId::TraitId(id) => self.fmt_trait_name(id).to_string(),
             _ => panic!("Unexpected symbol ID type"),
         };
         format!("{type_name}.h")
