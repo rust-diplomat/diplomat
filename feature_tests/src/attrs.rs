@@ -602,7 +602,7 @@ pub mod ffi {
     #[diplomat::attr(
         nanobind,
         custom_extra_code(
-            source = r#"opaque.def("special_function", &somelib::ns::RenamedBlockOverride::special_function);"#,
+            source = r#"opaque.def_static("special_function", &somelib::ns::RenamedBlockOverride::special_function);"#,
             location = "init_block"
         )
     )]

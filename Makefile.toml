@@ -69,7 +69,7 @@ dependencies = ["test-rust-feature", "test-rust-example"]
 
 [tasks.test-nanobind]
 category = "Tests"
-dependencies = ["test-nanobind-feature"]
+dependencies = ["test-nanobind-feature", "check-nanobind-stubs"]
 
 [tasks.test-example]
 category = "Tests"
@@ -273,6 +273,17 @@ script_runner = "@duckscript"
 script = '''
 exit_on_error true
 exec --fail-on-error uvx --with feature_tests/nanobind --refresh-package somelib pytest feature_tests/nanobind/test/
+'''
+
+[tasks.check-nanobind-stubs]
+category = "Tests"
+script_runner = "@duckscript"
+script = '''
+exit_on_error true
+cd feature_tests/nanobind
+# The disabled codes are known stub inaccuracies that users can ignore.
+# Anything else, such as a syntax error, stops mypy for every user.
+exec --fail-on-error uvx mypy@2.4.1 --disable-error-code name-defined --disable-error-code attr-defined --disable-error-code valid-type --disable-error-code override src/somelib
 '''
 
 [tasks.test-dotnet-feature]

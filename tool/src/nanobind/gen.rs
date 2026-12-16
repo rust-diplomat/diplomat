@@ -73,6 +73,52 @@ impl<'a, P: hir::TyPosition> NamedType<'a, P> {
     }
 }
 
+/// A method parameter as seen by the `params` macro in `method_params.cpp.jinja`.
+pub(super) trait PyParam {
+    fn has_default_value(&self) -> bool;
+
+    fn is_optional(&self) -> bool;
+}
+
+impl PyParam for hir::Param {
+    fn has_default_value(&self) -> bool {
+        self.default_value().is_some()
+    }
+
+    fn is_optional(&self) -> bool {
+        is_optional_type(&self.ty)
+    }
+}
+
+impl<P: hir::TyPosition> PyParam for NamedType<'_, P> {
+    fn has_default_value(&self) -> bool {
+        self.default_value.is_some()
+    }
+
+    fn is_optional(&self) -> bool {
+        is_optional_type(self.ty)
+    }
+}
+
+fn is_optional_type<P: hir::TyPosition>(ty: &hir::Type<P>) -> bool {
+    match ty {
+        Type::DiplomatOption(_) => true,
+        Type::Opaque(op) => op.is_optional(),
+        _ => false,
+    }
+}
+
+/// Index of the first optional parameter that may default to `None`.
+///
+/// Python does not allow a parameter with a default before one without, so
+/// only the optional parameters that are not followed by a required one get
+/// a default.
+pub(super) fn first_none_default<T: PyParam>(params: &[T]) -> usize {
+    let has_default = |p: &&T| p.has_default_value() || p.is_optional();
+    let defaulted = params.iter().rev().take_while(has_default).count();
+    params.len() - defaulted
+}
+
 /// An enum variant's name plus its (optional, pre-escaped) docstring.
 pub(super) struct EnumVariantInfo<'a> {
     pub(super) name: Cow<'a, str>,

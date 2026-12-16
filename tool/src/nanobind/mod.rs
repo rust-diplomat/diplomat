@@ -360,7 +360,7 @@ pub(crate) fn run<'cx>(
             ctx.namespace.clone().unwrap_or_default().replace("::", "/"),
         );
 
-        use diplomat_core::hir::Type;
+        use gen::PyParam;
 
         #[derive(Template)]
         #[template(path = "nanobind/binding.cpp.jinja", escape = "none")]

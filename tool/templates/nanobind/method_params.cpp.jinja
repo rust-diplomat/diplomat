@@ -1,4 +1,5 @@
 {% macro params(p, lifetime_args, is_method=false) %}
+{%- let first_none_default = crate::nanobind::gen::first_none_default(p.as_slice()) -%}
 {%- for param in &p -%}
     , "{{param.name}}"_a {%- if let Some(v) = param.default_value() -%} =
     {%- match v -%}
@@ -13,16 +14,12 @@
     {%- when _ -%}
     /*Unknown default arg value*/
     {%- endmatch -%}
+    {%- else if param.is_optional() -%}
+    {%- if loop.index0 >= first_none_default -%}
+        = nb::none()
     {%- else -%}
-    {%- match param.ty -%}
-    {%- when Type::DiplomatOption(_) -%}
-        = nb::none()
-    {%- when Type::Opaque(t) -%}
-    {%- if t.is_optional() -%}
-        = nb::none()
+        .none()
     {%- endif -%}
-    {%- else -%}
-    {%- endmatch -%}
     {%- endif -%}
 {%- endfor -%}
 {%- if let Some(lifetime_args) = lifetime_args -%} 

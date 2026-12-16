@@ -62,6 +62,7 @@ class RenamedAttrOpaque2:
     pass
 
 class RenamedBlockOverride:
+    @staticmethod
     def special_function() -> str: ...
 
 class RenamedComparable:

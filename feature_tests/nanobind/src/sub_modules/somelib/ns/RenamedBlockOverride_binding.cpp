@@ -14,7 +14,7 @@ void add_RenamedBlockOverride_binding(nb::module_ mod) {
     
     nb::class_<somelib::ns::RenamedBlockOverride> opaque(mod, "RenamedBlockOverride", nb::type_slots(somelib_ns_RenamedBlockOverride_slots));
     
-    opaque.def("special_function", &somelib::ns::RenamedBlockOverride::special_function);
+    opaque.def_static("special_function", &somelib::ns::RenamedBlockOverride::special_function);
 }
 
 } 
