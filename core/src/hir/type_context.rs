@@ -27,7 +27,7 @@ pub struct TypeContext {
     enums: Vec<EnumDef>,
     traits: Vec<TraitDef>,
     functions: Vec<hir::Method>,
-    imports : Vec<TypeContext>,
+    imports : Vec<(String, TypeContext)>,
 }
 
 /// Additional features/config to support while lowering
@@ -73,6 +73,17 @@ pub enum TypeId {
     OutStruct(OutStructId),
     Opaque(OpaqueId),
     Enum(EnumId),
+}
+
+impl TypeId {
+    pub fn get_import_id(&self) -> Option<CrateId> {
+        match self {
+            TypeId::Struct(st) => st.1,
+            TypeId::OutStruct(st) => st.1,
+            TypeId::Opaque(o) => o.1,
+            TypeId::Enum(e) => e.1,
+        }
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -170,6 +181,10 @@ impl TypeContext {
         &self.traits
     }
 
+    pub fn get_import_name(&self, id : CrateId) -> Option<&String> {
+        self.imports.get(id).map(|i| &i.0)
+    }
+
     pub fn resolve_type<'tcx>(&'tcx self, id: TypeId) -> TypeDef<'tcx> {
         match id {
             TypeId::Struct(i) => TypeDef::Struct(self.resolve_struct(i)),
@@ -184,7 +199,7 @@ impl TypeContext {
     /// Prefer using `resolve_type()` for simplicity.
     pub fn resolve_out_struct(&self, id: OutStructId) -> &OutStructDef {
         if let Some(crate_id) = id.1 {
-            self.imports[crate_id].resolve_out_struct(OutStructId(id.0, None))
+            self.imports[crate_id].1.resolve_out_struct(OutStructId(id.0, None))
         } else {
             self.out_structs.index(id.0)
         }
@@ -195,7 +210,7 @@ impl TypeContext {
     /// Prefer using `resolve_type()` for simplicity.
     pub fn resolve_struct(&self, id: StructId) -> &StructDef {
         if let Some(crate_id) = id.1 {
-            self.imports[crate_id].resolve_struct(StructId(id.0, None))
+            self.imports[crate_id].1.resolve_struct(StructId(id.0, None))
         } else {
             self.structs.index(id.0)
         }
@@ -206,7 +221,7 @@ impl TypeContext {
     /// Prefer using `resolve_type()` for simplicity.
     pub fn resolve_opaque(&self, id: OpaqueId) -> &OpaqueDef {
         if let Some(crate_id) = id.1 {
-            self.imports[crate_id].resolve_opaque(OpaqueId(id.0, None))
+            self.imports[crate_id].1.resolve_opaque(OpaqueId(id.0, None))
         } else {
             self.opaques.index(id.0)
         }
@@ -217,7 +232,7 @@ impl TypeContext {
     /// Prefer using `resolve_type()` for simplicity.
     pub fn resolve_enum(&self, id: EnumId) -> &EnumDef {
         if let Some(crate_id) = id.1 {
-            self.imports[crate_id].resolve_enum(EnumId(id.0, None))
+            self.imports[crate_id].1.resolve_enum(EnumId(id.0, None))
         } else {
             self.enums.index(id.0)
         }
@@ -225,7 +240,7 @@ impl TypeContext {
 
     pub fn resolve_trait(&self, id: TraitId) -> &TraitDef {
         if let Some(crate_id) = id.1 {
-            self.imports[crate_id].resolve_trait(TraitId(id.0, None))
+            self.imports[crate_id].1.resolve_trait(TraitId(id.0, None))
         } else {
             self.traits.index(id.0)
         }
@@ -395,9 +410,9 @@ impl TypeContext {
         let mut import_tcx = Vec::new();
 
         let mut import_lookup = Vec::new();
-        for (id, (_, crate_env)) in env.import_map.iter().enumerate() {
+        for (id, (crate_name, crate_env)) in env.import_map.iter().enumerate() {
             let (_, import) = Self::from_ast_without_validation(&crate_env, cfg, attr_validator)?;
-            import_tcx.push(import);
+            import_tcx.push((crate_name.clone(), import));
 
             let mut store = TypeContextASTStore {
                 ..Default::default()
