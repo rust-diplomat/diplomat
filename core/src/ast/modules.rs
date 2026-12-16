@@ -615,9 +615,9 @@ impl File {
             if let Item::Mod(item_mod) = i {
                 let module_location = match entry_location {
                     SpanLocation::FilePath(p) => {
-                        // Entry location points to a folder, so we can just join to add a subfolder:
+                        // Entry location points to the entry file, out-of-line modules sit next to it:
                         let pth = std::path::Path::new(p);
-                        let new_pth = pth.join(format!("{}.rs", item_mod.ident));
+                        let new_pth = pth.with_file_name(format!("{}.rs", item_mod.ident));
                         if !new_pth.exists() {
                             // We could just be in an item submodule, so we stay in the entry module path:
                             &SpanLocation::FilePath(p.clone())

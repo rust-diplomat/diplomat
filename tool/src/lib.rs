@@ -134,7 +134,7 @@ pub fn gen(
         lowering_config,
         attr_validator,
         Some(ModuleIncludeInfo::new(manifest_path, cache)),
-        &diplomat_core::ast::SpanLocation::FilePath(entry_parent.to_string_lossy().into()),
+        &diplomat_core::ast::SpanLocation::FilePath(entry.to_string_lossy().into()),
     )
     .unwrap_or_else(|e| {
         for err in e {
