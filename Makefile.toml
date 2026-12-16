@@ -489,15 +489,28 @@ dependencies = ["gen-dotnet-feature", "gen-dotnet-example"]
 category = "Code generation"
 dependencies = ["gen-rust-feature", "gen-rust-example"]
 
+[tasks.gen-c-dependency]
+category = "Code generation"
+script_runner = "@duckscript"
+script = '''
+exit_on_error true
+!include_files ./support/functions.ds
+generate_generic feature_tests/import c include
+cd ../..
+exec cargo run -p diplomat-tool -- gen_env --entry feature_tests/import/src/lib.rs feature_tests/import/types.diplomat_env
+'''
+
 [tasks.gen-c-feature]
 category = "Code generation"
 script_runner = "@duckscript"
 script = '''
 exit_on_error true
 !include_files ./support/functions.ds
-exec cargo run -p diplomat-tool -- gen_env --entry feature_tests/import/src/lib.rs feature_tests/import/types.diplomat_env
 generate_generic feature_tests c include
+mkdir c/include/diplomat_feature_tests_import
+mv import/c/include c/include/diplomat_feature_tests_import
 '''
+dependencies=['gen-c-dependency']
 
 [tasks.gen-c-example]
 category = "Code generation"
