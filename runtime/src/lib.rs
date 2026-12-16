@@ -168,9 +168,6 @@ pub mod support {
 
 // TODO(#958) remove these before 1.0
 #[doc(hidden)]
-#[deprecated(note = "use support::diplomat_is_utf8_str instead")]
-pub use support::diplomat_is_utf8_str as diplomat_is_str;
-#[doc(hidden)]
 #[deprecated(note = "use support::diplomat_owned_slice_u8_destroy instead")]
 pub use support::diplomat_owned_slice_u8_destroy;
 #[doc(hidden)]
@@ -179,8 +176,17 @@ pub use support::AbiCompatibleForWrite as DiplomatAbiCompatible;
 #[doc(hidden)]
 #[deprecated(note = "use support::Callback instead")]
 pub use support::Callback as DiplomatCallback;
+
+// TODO: remove when next making ABI breakages
+#[doc(hidden)]
+#[deprecated(note = "use support::diplomat_is_utf8_str instead")]
+#[no_mangle]
+pub unsafe extern "C" fn diplomat_is_str(ptr: *const u8, size: usize) -> bool {
+    support::diplomat_is_utf8_str(ptr, size)
+}
 #[doc(hidden)]
 #[deprecated(note = "use diplomat_array_write_create instead")]
+#[no_mangle]
 pub unsafe extern "C" fn diplomat_simple_write(buf: *mut u8, buf_size: usize) -> DiplomatWrite {
     diplomat_array_write_create(buf, buf_size)
 }

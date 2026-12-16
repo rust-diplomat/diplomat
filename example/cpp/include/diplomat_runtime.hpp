@@ -55,6 +55,9 @@ typedef struct DiplomatWrite {
 
 bool diplomat_is_utf8_str(const char* buf, size_t len);
 
+// Deprecated: use `diplomat_is_utf8_str` instead
+bool diplomat_is_str(const char* buf, size_t len);
+
 #define MAKE_SLICES(name, c_ty) \
     typedef struct Diplomat##name##View { \
         const c_ty* data; \
