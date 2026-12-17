@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-b2b3eeac.js";
+            window.path_to_searchindex_js = "searchindex-0071e2c7.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-548185b0.js"></script>
@@ -3132,9 +3132,11 @@ rather than silently copying. Pass an opaque buffer (guarded by <code>RustHandle
 instead, or use <code>&amp;str</code> / <code>&amp;DiplomatUnvalidatedUtf16</code> for text.</p>
 <p>Two static-analysis boundaries apply to that check:</p>
 <ul>
-<li>Because HIR does not distinguish <code>'static</code> from non-<code>'static</code> callbacks or observe Rust
-function bodies, any opaque whose methods take a callback is treated conservatively as
-potentially retaining one.</li>
+<li>Non-<code>'static</code> callbacks and traits cannot be stored inside an opaque past the call, so methods
+taking them do not taint the opaque for other methods — though a method taking both a slice and
+a callback/trait directly is still rejected. Any callback or trait bounded by <code>'static</code> (via
+<code>+ 'static</code> on the parameter or <code>: 'static</code> on the trait) is treated conservatively as
+potentially retained because HIR does not observe Rust function bodies.</li>
 <li>Conversely, do not smuggle a callback through interior mutability (<code>RefCell</code>/<code>Mutex</code>) via a
 shared <code>&amp;T</code> parameter or through a Rust <code>static</code>/<code>thread_local!</code> global and invoke it while
 borrowing a mutable managed array (<code>&amp;[u8]</code>/<code>&amp;mut [u8]</code>/<code>&amp;[u32]</code>/<code>&amp;mut [u32]</code>): HIR cannot
