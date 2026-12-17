@@ -1103,7 +1103,7 @@ impl<'ast> LoweringContext<'ast> {
                     }
                 }
             }
-            ast::TypeName::ImplTrait(path, is_static) => {
+            ast::TypeName::ImplTrait(path, bounds) => {
                 if !self.attr_validator.attrs_supported().traits {
                     self.errors.push(LoweringError::other(
                         "Traits are not supported by this backend".into(),
@@ -1120,7 +1120,7 @@ impl<'ast> LoweringContext<'ast> {
                 Ok(Type::ImplTrait(P::build_trait_path(TraitPath::new(
                     lifetimes,
                     tcx_id,
-                    *is_static || trt.is_static,
+                    bounds.is_static || trt.is_static,
                 ))))
             }
             ast::TypeName::Reference(lifetime, mutability, ref_ty) => match ref_ty.as_ref() {
@@ -1536,7 +1536,7 @@ impl<'ast> LoweringContext<'ast> {
                     }
                 }
             }
-            ast::TypeName::Function(input_types, out_type, _mutability, is_static) => {
+            ast::TypeName::Function(input_types, out_type, _mutability, bounds) => {
                 disallow_in_callbacks("Cannot nest callbacks")?;
                 if !self.attr_validator.attrs_supported().callbacks {
                     self.errors.push(LoweringError::other(
@@ -1573,7 +1573,7 @@ impl<'ast> LoweringContext<'ast> {
                     name: None,
                     attrs: None,
                     docs: None,
-                    is_static: *is_static,
+                    is_static: bounds.is_static,
                 })))
             }
             ast::TypeName::Unit => {

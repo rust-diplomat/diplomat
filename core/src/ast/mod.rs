@@ -26,8 +26,9 @@ pub use enums::Enum;
 
 mod types;
 pub use types::{
-    CustomType, LifetimeOrigin, ModSymbol, Mutability, OwnedSpannedTypeName, PathType,
-    PrimitiveType, SpannedTypeName, StdlibOrDiplomat, StringEncoding, TypeName, WriteType,
+    AdditionalBounds, CustomType, LifetimeOrigin, ModSymbol, Mutability, OwnedSpannedTypeName,
+    PathType, PrimitiveType, SpannedTypeName, StdlibOrDiplomat, StringEncoding, TypeName,
+    WriteType,
 };
 
 mod functions;

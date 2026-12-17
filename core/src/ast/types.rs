@@ -529,6 +529,13 @@ pub enum WriteType {
     Primitive(PrimitiveType),
 }
 
+/// Additional bounds on an `impl Fn` or `impl Trait` type (such as `+ 'static`).
+#[derive(Copy, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Debug)]
+#[non_exhaustive]
+pub struct AdditionalBounds {
+    pub is_static: bool,
+}
+
 /// A local type reference, such as the type of a field, parameter, or return value.
 /// Unlike [`CustomType`], which represents a type declaration, [`TypeName`]s can compose
 /// types through references and boxing, and can also capture unresolved paths.
@@ -588,11 +595,14 @@ pub enum TypeName {
     /// The path must be present! Ordering will be parsed as an AST type!
     Ordering,
     /// `impl Fn(...) -> ... (+ 'static)` or `impl FnMut(...) -> ... (+ 'static)`.
-    /// The final `bool` is `true` when `+ 'static` is present.
-    Function(Vec<Box<TypeName>>, Box<TypeName>, Mutability, bool),
+    Function(
+        Vec<Box<TypeName>>,
+        Box<TypeName>,
+        Mutability,
+        AdditionalBounds,
+    ),
     /// `impl Trait (+ 'static)`.
-    /// The `bool` is `true` when `+ 'static` is present.
-    ImplTrait(PathType, bool),
+    ImplTrait(PathType, AdditionalBounds),
 }
 
 /// [`TypeName`] that was evaluated at a paritcular location.
@@ -911,13 +921,13 @@ impl TypeName {
             }
 
             TypeName::Unit => syn::parse_quote_spanned!(Span::call_site() => ()),
-            TypeName::Function(_input_types, output_type, _mutability, _is_static) => {
+            TypeName::Function(_input_types, output_type, _mutability, _bounds) => {
                 // Convert the return type to something FFI-friendly:
                 let output_type = output_type.ffi_safe_version().to_syn();
                 // should be Callback<function_output_type>
                 syn::parse_quote_spanned!(Span::call_site() => diplomat_runtime::support::Callback<#output_type>)
             }
-            TypeName::ImplTrait(trt_path, _is_static) => {
+            TypeName::ImplTrait(trt_path, _bounds) => {
                 let trait_name =
                     Ident::from(format!("DiplomatTraitStruct_{}", trt_path.path.elements[0]));
                 // should be DiplomatTraitStruct_trait_name
@@ -1284,7 +1294,7 @@ impl TypeName {
             }
             syn::Type::ImplTrait(tr) => {
                 let mut ret_type: Option<TypeName> = None;
-                let mut is_static = false;
+                let mut bounds = AdditionalBounds::default();
                 for trait_bound in &tr.bounds {
                     match trait_bound {
                         syn::TypeParamBound::Trait(syn::TraitBound { path: p, .. }) => {
@@ -1370,7 +1380,7 @@ impl TypeName {
                                         in_types,
                                         Box::new(out_type),
                                         mutability,
-                                        false,
+                                        AdditionalBounds::default(),
                                     ));
                                     continue;
                                 }
@@ -1390,14 +1400,14 @@ impl TypeName {
                                         path: p.clone(),
                                     })
                                         .spanned_into(module_location),
-                                    false,
+                                    AdditionalBounds::default(),
                                 ));
                                 continue;
                             }
                         }
                         syn::TypeParamBound::Lifetime(syn::Lifetime { ident, .. }) => {
                             if ident == "static" {
-                                is_static = true;
+                                bounds.is_static = true;
                             } else {
                                 create_report(AstReport::new(
                                     "Found non-static lifetime on trait".into(),
@@ -1419,9 +1429,9 @@ impl TypeName {
                 }
                 match ret_type.expect("No valid traits found") {
                     TypeName::Function(inputs, output, mutability, _) => {
-                        TypeName::Function(inputs, output, mutability, is_static)
+                        TypeName::Function(inputs, output, mutability, bounds)
                     }
-                    TypeName::ImplTrait(path, _) => TypeName::ImplTrait(path, is_static),
+                    TypeName::ImplTrait(path, _) => TypeName::ImplTrait(path, bounds),
                     other => other,
                 }
             }
@@ -1720,21 +1730,21 @@ impl fmt::Display for TypeName {
             }
             TypeName::CustomTypeSlice(None, type_name, _) => write!(f, "Box<[{type_name}]>"),
             TypeName::Unit => "()".fmt(f),
-            TypeName::Function(input_types, out_type, _mutability, is_static) => {
+            TypeName::Function(input_types, out_type, _mutability, bounds) => {
                 write!(f, "fn (")?;
                 for in_typ in input_types.iter() {
                     write!(f, "{in_typ}")?;
                 }
                 write!(f, ")->{out_type}")?;
-                if *is_static {
+                if bounds.is_static {
                     write!(f, " + 'static")?;
                 }
                 Ok(())
             }
-            TypeName::ImplTrait(trt, is_static) => {
+            TypeName::ImplTrait(trt, bounds) => {
                 write!(f, "impl ")?;
                 trt.fmt(f)?;
-                if *is_static {
+                if bounds.is_static {
                     write!(f, " + 'static")?;
                 }
                 Ok(())
