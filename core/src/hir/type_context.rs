@@ -2252,4 +2252,122 @@ mod tests {
 
         insta::assert_debug_snapshot!(tcx);
     }
+
+    #[test]
+    fn test_static_bounds_on_callbacks_and_traits() {
+        let parsed: syn::File = syn::parse_quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub trait PlainTrait {
+                    fn ping(&self);
+                }
+
+                pub trait StaticTrait: 'static {
+                    fn ping(&self);
+                }
+
+                pub trait SendSyncStaticTrait: std::marker::Send + std::marker::Sync + 'static {
+                    fn ping(&self);
+                }
+
+                #[diplomat::opaque]
+                pub struct Runner;
+
+                impl Runner {
+                    pub fn cb_transient(f: impl Fn(i32) -> i32) {}
+                    pub fn cb_static_suffix(f: impl Fn(i32) -> i32 + 'static) {}
+                    pub fn cb_static_prefix(f: impl 'static + FnMut(i32) -> i32) {}
+                    pub fn trait_transient(t: impl PlainTrait) {}
+                    pub fn trait_static_suffix(t: impl PlainTrait + 'static) {}
+                    pub fn trait_static_prefix(t: impl 'static + PlainTrait) {}
+                    pub fn trait_def_static(t: impl StaticTrait) {}
+                    pub fn trait_send_sync_static(t: impl SendSyncStaticTrait) {}
+                }
+            }
+        };
+
+        let mut attr_validator = hir::BasicAttributeValidator::new("tests");
+        attr_validator.support.callbacks = true;
+        attr_validator.support.traits = true;
+        attr_validator.support.traits_are_send = true;
+        attr_validator.support.traits_are_sync = true;
+
+        let tcx = hir::TypeContext::from_syn(
+            &parsed,
+            Default::default(),
+            attr_validator,
+            None,
+            &SpanLocation::None,
+        )
+        .expect("expected lowering to succeed");
+
+        let trait_is_static = |name: &str| {
+            tcx.all_traits()
+                .find(|(_, trt)| trt.name.as_str() == name)
+                .expect("trait missing")
+                .1
+                .is_static
+        };
+        assert!(!trait_is_static("PlainTrait"));
+        assert!(trait_is_static("StaticTrait"));
+        assert!(trait_is_static("SendSyncStaticTrait"));
+
+        let runner = tcx
+            .opaques()
+            .iter()
+            .find(|op| op.name.as_str() == "Runner")
+            .expect("Runner missing");
+        let param_is_static = |method_name: &str| {
+            let m = runner
+                .methods
+                .iter()
+                .find(|m| m.name.as_str() == method_name)
+                .expect("method missing");
+            match &m.params[0].ty {
+                hir::Type::Callback(cb) => cb.is_static,
+                hir::Type::ImplTrait(tp) => tp.is_static,
+                other => panic!("unexpected param type: {other:?}"),
+            }
+        };
+
+        assert!(!param_is_static("cb_transient"));
+        assert!(param_is_static("cb_static_suffix"));
+        assert!(param_is_static("cb_static_prefix"));
+        assert!(!param_is_static("trait_transient"));
+        assert!(param_is_static("trait_static_suffix"));
+        assert!(param_is_static("trait_static_prefix"));
+        assert!(param_is_static("trait_def_static"));
+        assert!(param_is_static("trait_send_sync_static"));
+    }
+
+    #[test]
+    #[should_panic(expected = "Unsupported supertrait on Diplomat trait")]
+    fn test_trait_rejects_unsupported_supertrait() {
+        let parsed: syn::File = syn::parse_quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub trait AnyTrait: std::any::Any {
+                    fn ping(&self);
+                }
+            }
+        };
+        let _ = crate::ast::File::from(&parsed);
+    }
+
+    #[test]
+    #[should_panic(expected = "Where clauses are not supported on Diplomat traits")]
+    fn test_trait_rejects_where_clause() {
+        let parsed: syn::File = syn::parse_quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub trait WhereStaticTrait
+                where
+                    Self: 'static,
+                {
+                    fn ping(&self);
+                }
+            }
+        };
+        let _ = crate::ast::File::from(&parsed);
+    }
 }

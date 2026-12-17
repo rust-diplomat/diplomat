@@ -70,6 +70,8 @@ pub struct TraitDef {
     pub attrs: Attrs,
     pub lifetimes: LifetimeEnv,
     pub usage: TypingUseInfo,
+    /// True when the trait declaration has a `: 'static` supertrait bound.
+    pub is_static: bool,
 }
 
 /// Structs that can only be returned from methods.
@@ -221,6 +223,7 @@ impl TraitDef {
         methods: Vec<Callback>,
         attrs: Attrs,
         lifetimes: LifetimeEnv,
+        is_static: bool,
     ) -> Self {
         Self {
             docs,
@@ -229,6 +232,7 @@ impl TraitDef {
             attrs,
             lifetimes,
             usage: Default::default(),
+            is_static,
         }
     }
 }

@@ -87,7 +87,7 @@ fn param_conversion(
                 None
             }
         }
-        ast::TypeName::Function(in_types, out_type, mutability) => {
+        ast::TypeName::Function(in_types, out_type, mutability, _) => {
             let cb_wrap_ident = &name;
             let mut cb_param_list = vec![];
             let mut cb_params_and_types_list = vec![];

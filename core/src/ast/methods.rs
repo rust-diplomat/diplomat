@@ -306,7 +306,7 @@ pub struct TraitSelfParam {
 
 impl TraitSelfParam {
     pub fn to_typename(&self) -> TypeName {
-        let typ = TypeName::ImplTrait(self.path_trait.clone());
+        let typ = TypeName::ImplTrait(self.path_trait.clone(), super::AdditionalBounds::default());
         if let Some((ref lifetime, ref mutability)) = self.reference {
             return TypeName::Reference(lifetime.clone(), *mutability, Box::new(typ));
         }

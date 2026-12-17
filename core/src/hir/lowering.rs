@@ -605,6 +605,7 @@ impl<'ast> LoweringContext<'ast> {
             fcts,
             attrs,
             lifetimes?,
+            ast_trait.is_static,
         );
 
         self.attr_validator
@@ -664,6 +665,7 @@ impl<'ast> LoweringContext<'ast> {
                 self.attr_validator.as_ref(),
                 &mut self.errors,
             )),
+            is_static: false,
         })
     }
 
@@ -1101,7 +1103,7 @@ impl<'ast> LoweringContext<'ast> {
                     }
                 }
             }
-            ast::TypeName::ImplTrait(path) => {
+            ast::TypeName::ImplTrait(path, bounds) => {
                 if !self.attr_validator.attrs_supported().traits {
                     self.errors.push(LoweringError::other(
                         "Traits are not supported by this backend".into(),
@@ -1116,7 +1118,9 @@ impl<'ast> LoweringContext<'ast> {
                     ltl.lower_generics(&path.lifetimes[..], &trt.lifetimes, ty.ty.is_self());
 
                 Ok(Type::ImplTrait(P::build_trait_path(TraitPath::new(
-                    lifetimes, tcx_id,
+                    lifetimes,
+                    tcx_id,
+                    bounds.is_static || trt.is_static,
                 ))))
             }
             ast::TypeName::Reference(lifetime, mutability, ref_ty) => match ref_ty.as_ref() {
@@ -1532,7 +1536,7 @@ impl<'ast> LoweringContext<'ast> {
                     }
                 }
             }
-            ast::TypeName::Function(input_types, out_type, _mutability) => {
+            ast::TypeName::Function(input_types, out_type, _mutability, bounds) => {
                 disallow_in_callbacks("Cannot nest callbacks")?;
                 if !self.attr_validator.attrs_supported().callbacks {
                     self.errors.push(LoweringError::other(
@@ -1569,6 +1573,7 @@ impl<'ast> LoweringContext<'ast> {
                     name: None,
                     attrs: None,
                     docs: None,
+                    is_static: bounds.is_static,
                 })))
             }
             ast::TypeName::Unit => {
@@ -1948,7 +1953,7 @@ impl<'ast> LoweringContext<'ast> {
                 ));
                 Err(())
             }
-            ast::TypeName::ImplTrait(_) => {
+            ast::TypeName::ImplTrait(..) => {
                 self.errors.push(LoweringError::other(
                     "Trait impls can only be an input type".into(),
                 ));
@@ -2121,7 +2126,7 @@ impl<'ast> LoweringContext<'ast> {
                 );
 
                 Ok((
-                    TraitParamSelf::new(TraitPath::new(lifetimes, tcx_id)),
+                    TraitParamSelf::new(TraitPath::new(lifetimes, tcx_id, trt.is_static)),
                     param_ltl,
                 ))
             } else {
@@ -2134,7 +2139,7 @@ impl<'ast> LoweringContext<'ast> {
                 );
 
                 Ok((
-                    TraitParamSelf::new(TraitPath::new(type_lifetimes, tcx_id)),
+                    TraitParamSelf::new(TraitPath::new(type_lifetimes, tcx_id, trt.is_static)),
                     param_ltl,
                 ))
             }
