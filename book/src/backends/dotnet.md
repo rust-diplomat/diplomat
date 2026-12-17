@@ -320,9 +320,11 @@ instead, or use `&str` / `&DiplomatUnvalidatedUtf16` for text.
 
 Two static-analysis boundaries apply to that check:
 
-* Because HIR does not distinguish `'static` from non-`'static` callbacks or observe Rust
-  function bodies, any opaque whose methods take a callback is treated conservatively as
-  potentially retaining one.
+* Non-`'static` callbacks and traits cannot be stored inside an opaque past the call, so methods
+  taking them do not taint the opaque for other methods — though a method taking both a slice and
+  a callback/trait directly is still rejected. Any callback or trait bounded by `'static` (via
+  `+ 'static` on the parameter or `: 'static` on the trait) is treated conservatively as
+  potentially retained because HIR does not observe Rust function bodies.
 * Conversely, do not smuggle a callback through interior mutability (`RefCell`/`Mutex`) via a
   shared `&T` parameter or through a Rust `static`/`thread_local!` global and invoke it while
   borrowing a mutable managed array (`&[u8]`/`&mut [u8]`/`&[u32]`/`&mut [u32]`): HIR cannot

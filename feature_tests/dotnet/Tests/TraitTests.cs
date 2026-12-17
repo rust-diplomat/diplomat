@@ -607,4 +607,39 @@ public class TraitTests
         Assert.Equal((nuint)0, liveRightAfterCrossThreadCall);
         GC.KeepAlive(holder);
     }
+
+    [Fact]
+    public void PolledSession_TransientTraitAndCallbackCoexistWithByteSlices()
+    {
+        var session = DotnetPolledSession.New();
+
+        Assert.Equal((nuint)3, session.SubmitBytes(new byte[] { 10, 20, 30 }));
+        var copy = new byte[4];
+        Assert.Equal((nuint)3, session.CopyInto(copy));
+        Assert.Equal(new byte[] { 10, 20, 30, 0 }, copy);
+
+        // Transient non-'static trait polls and drains pending bytes (10 + 20 + 30 = 60; * 3 = 180).
+        var handler = new CountingStoredImpl();
+        Assert.Equal(180, session.PollEvents(handler));
+        Assert.Equal(1, handler.NotifyCalls);
+        Assert.Equal(1, handler.ComputeCalls);
+
+        // Submit more bytes and drain via a transient non-'static callback.
+        Assert.Equal((nuint)2, session.SubmitBytes(new byte[] { 4, 5 }));
+        Assert.Equal(19, session.PollCallback(sum => sum + 10));
+
+        // Errors from transient trait/callback propagate cleanly and leave session usable.
+        Assert.Equal((nuint)1, session.SubmitBytes(new byte[] { 7 }));
+        FFIErrorException userErr = Assert.Throws<FFIErrorException>(() =>
+            session.PollEvents(new ThrowingStoredImpl(() => throw new FFIErrorException(FFIError.User))));
+        Assert.Equal(FFIError.User, userErr.Inner);
+
+        FFIErrorException cbErr = Assert.Throws<FFIErrorException>(() =>
+            session.PollCallback(_ => throw new InvalidOperationException("poll-cb-boom")));
+        Assert.Equal(FFIError.Ffi, cbErr.Inner);
+
+        // Pending bytes were not cleared on error, so a follow-up poll still sees 7.
+        Assert.Equal(21, session.PollEvents(handler));
+        GC.KeepAlive(session);
+    }
 }

@@ -275,4 +275,48 @@ mod ffi {
             t.on_mixed("owned", first, second)
         }
     }
+
+    #[diplomat::attr(not(dotnet), disable)]
+    #[diplomat::opaque_mut]
+    pub struct DotnetPolledSession {
+        pending: Vec<u8>,
+    }
+
+    impl DotnetPolledSession {
+        #[diplomat::attr(auto, constructor)]
+        pub fn new() -> Box<Self> {
+            Box::new(Self {
+                pending: Vec::new(),
+            })
+        }
+
+        pub fn submit_bytes(&mut self, data: &[u8]) -> usize {
+            self.pending.extend_from_slice(data);
+            self.pending.len()
+        }
+
+        pub fn copy_into(&self, out: &mut [u8]) -> usize {
+            let n = self.pending.len().min(out.len());
+            out[..n].copy_from_slice(&self.pending[..n]);
+            n
+        }
+
+        pub fn poll_events(&mut self, handler: impl StoredDotnetTrait) -> Result<i32, FFIError> {
+            let sum: i32 = self.pending.iter().map(|&b| i32::from(b)).sum();
+            handler.notify()?;
+            let result = handler.compute(sum)?;
+            self.pending.clear();
+            Ok(result)
+        }
+
+        pub fn poll_callback(
+            &mut self,
+            cb: impl Fn(i32) -> Result<i32, FFIError>,
+        ) -> Result<i32, FFIError> {
+            let sum: i32 = self.pending.iter().map(|&b| i32::from(b)).sum();
+            let result = cb(sum)?;
+            self.pending.clear();
+            Ok(result)
+        }
+    }
 }

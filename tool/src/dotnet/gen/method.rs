@@ -1708,10 +1708,11 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
             while changed {
                 changed = false;
                 for method in &methods {
-                    let has_cb_or_trait = method
-                        .params
-                        .iter()
-                        .any(|p| matches!(p.ty, hir::Type::Callback(_) | hir::Type::ImplTrait(_)));
+                    let has_static_cb_or_trait = method.params.iter().any(|p| match &p.ty {
+                        hir::Type::Callback(cb) => cb.is_static,
+                        hir::Type::ImplTrait(tp) => tp.is_static,
+                        _ => false,
+                    });
                     let self_opaque = match method.param_self.as_ref().map(|s| &s.ty) {
                         Some(hir::SelfType::Opaque(path)) => Some(path.tcx_id),
                         _ => None,
@@ -1726,7 +1727,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                             matches!(&p.ty, hir::Type::Opaque(path) if tainted.contains(&path.tcx_id))
                         });
 
-                    if has_cb_or_trait {
+                    if has_static_cb_or_trait {
                         if let Some(id) = self_opaque {
                             changed |= tainted.insert(id);
                         }
@@ -1754,7 +1755,7 @@ impl<'ctx, 'tcx> ItemGenContext<'ctx, 'tcx> {
                         }
                     }
 
-                    if has_cb_or_trait || has_tainted_input {
+                    if has_static_cb_or_trait || has_tainted_input {
                         let (success, error) = match &method.output {
                             hir::ReturnType::Infallible(s) | hir::ReturnType::Nullable(s) => {
                                 (s, None)
