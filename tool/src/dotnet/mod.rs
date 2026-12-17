@@ -6272,7 +6272,7 @@ mod test {
 
     #[test]
     fn mutable_slice_with_direct_or_stored_trait_is_rejected() {
-        let (_, errors) = run_dotnet(quote! {
+        let (files, errors) = run_dotnet(quote! {
             #[diplomat::bridge]
             mod ffi {
                 pub enum TraitErr {
@@ -6304,12 +6304,65 @@ mod test {
                         unimplemented!()
                     }
                 }
+
+                #[diplomat::opaque_mut]
+                pub struct PolledSession;
+
+                impl PolledSession {
+                    pub fn poll_events(&mut self, h: impl Handler) {
+                        unimplemented!()
+                    }
+                    pub fn poll_cb(&mut self, cb: impl Fn() -> Result<(), TraitErr>) {
+                        unimplemented!()
+                    }
+                    pub fn submit(&self, buf: &[u8]) {
+                        unimplemented!()
+                    }
+                }
             }
         });
 
+        assert_eq!(
+            errors.iter().filter(|e| e.contains("aliasing")).count(),
+            2,
+            "expected aliasing rejections only for direct and +'static stored trait methods (not transient PolledSession), got: {errors:?}"
+        );
+        let polled = files
+            .get("PolledSession.cs")
+            .expect("expected PolledSession.cs");
         assert!(
-            errors.iter().filter(|e| e.contains("aliasing")).count() >= 2,
-            "expected aliasing rejections for direct and stored trait methods, got: {errors:?}"
+            polled.contains("public void Submit(byte[] buf)"),
+            "transient non-'static trait/callback must not block &[u8] on other methods:\n{polled}"
+        );
+    }
+
+    #[test]
+    fn trait_with_static_supertrait_still_taints_opaque() {
+        let (_, errors) = run_dotnet(quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                pub enum TraitErr {
+                    #[diplomat::attr(auto, ffi_error)]
+                    Ffi,
+                }
+
+                pub trait DirectStatic: 'static {
+                    fn ping(&self) -> Result<(), TraitErr>;
+                }
+
+                #[diplomat::opaque_mut]
+                pub struct StaticTraitHolder;
+                impl StaticTraitHolder {
+                    pub fn set(&mut self, h: impl DirectStatic) { unimplemented!() }
+                    pub fn submit(&self, buf: &[u8]) { unimplemented!() }
+                }
+            }
+        });
+
+        assert_eq!(
+            errors.iter().filter(|e| e.contains("aliasing")).count(),
+            1,
+            "trait with ': 'static' supertrait must taint its opaque, got: {errors:?}"
         );
     }
 
