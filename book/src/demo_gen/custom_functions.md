@@ -67,7 +67,6 @@ mod ffi {
 	impl AddResult {
 		pub fn get_add_str(left : u32, right : u32, write: &mut DiplomatWrite) {
 			write.write_str(&format!("{}", basic_adder::add(left, right))).unwrap();
-			write.flush();
 		}
 	}
 }
