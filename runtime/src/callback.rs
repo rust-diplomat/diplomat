@@ -17,17 +17,42 @@ use jni::{
 pub struct Callback<ReturnType> {
     /// Any data required to run the callback; e.g. a pointer to the
     /// callback wrapper object in the foreign runtime + the runtime itself
+    ///
+    /// Note: Mutating this field directly in Rust is unsound, and this field will become
+    /// private in `diplomat-runtime` 1.0 ([#1239](https://github.com/rust-diplomat/diplomat/issues/1239)).
+    /// Prefer calling [`Callback::data()`].
     pub data: *mut c_void,
     /// Function to actually run the callback. Note the first param is mutable, but depending
     /// on if this is passed to a Fn or FnMut may not actually need to be.
     /// FFI-Callers of said functions should cast to mutable.
     ///
     /// Takes in `self.data` and any number of additional arguments.
+    ///
+    /// Note: Mutating this field directly in Rust is unsound, and this field will become
+    /// private in `diplomat-runtime` 1.0 ([#1239](https://github.com/rust-diplomat/diplomat/issues/1239)).
+    /// Prefer calling [`Callback::run_callback()`].
     pub run_callback: unsafe extern "C" fn(*mut c_void, ...) -> ReturnType,
     /// Function to destroy this callback struct.
     ///
     /// Takes in `self.data`
+    ///
+    /// Note: Mutating this field directly in Rust is unsound, and this field will become
+    /// private in `diplomat-runtime` 1.0 ([#1239](https://github.com/rust-diplomat/diplomat/issues/1239)).
     pub destructor: Option<unsafe extern "C" fn(*mut c_void)>,
+}
+
+impl<ReturnType> Callback<ReturnType> {
+    /// Returns the opaque data pointer passed to the callback.
+    #[inline]
+    pub const fn data(&self) -> *mut c_void {
+        self.data
+    }
+
+    /// Returns the C function pointer used to invoke the callback.
+    #[inline]
+    pub const fn run_callback(&self) -> unsafe extern "C" fn(*mut c_void, ...) -> ReturnType {
+        self.run_callback
+    }
 }
 
 impl<ReturnType> Drop for Callback<ReturnType> {
@@ -62,5 +87,34 @@ extern "system" fn create_rust_jvm_cookie<'local>(
 extern "system" fn destroy_rust_jvm_cookie(global_ref_boxed: jlong) {
     unsafe {
         drop(Box::from_raw(global_ref_boxed as *mut Global<JObject>));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    unsafe extern "C" fn dummy_callback(_data: *mut c_void) -> i32 {
+        0
+    }
+
+    #[test]
+    fn callback_getters() {
+        let mut val = 42i32;
+        let data_ptr = (&raw mut val).cast::<c_void>();
+        // SAFETY: Test-only function pointer cast; `run_callback` is never invoked.
+        let run_callback = unsafe {
+            core::mem::transmute::<
+                unsafe extern "C" fn(*mut c_void) -> i32,
+                unsafe extern "C" fn(*mut c_void, ...) -> i32,
+            >(dummy_callback)
+        };
+        let cb = Callback {
+            data: data_ptr,
+            run_callback,
+            destructor: None,
+        };
+        assert_eq!(cb.data(), data_ptr);
+        assert!(core::ptr::fn_addr_eq(cb.run_callback(), run_callback));
     }
 }
