@@ -323,11 +323,14 @@ mod sealed {
 // users of this trait first.
 //
 // Implementors must:
-// - Be `Copy` and Plain Old Data (POD).
 // - Have a fixed, shared layout across the FFI boundary.
 // - Contain no pointers, references, or custom `Drop` glue.
+//
+// Note: `Copy` is intentionally not a supertrait so non-`Copy` types (e.g. `Box<Opaque>`)
+// can be supported later; currently only `Copy` primitives implement this trait, and
+// `DiplomatWriteGeneric::write_slice` requires `T: Copy`.
 #[expect(clippy::missing_safety_doc, reason = "sealed trait")]
-pub unsafe trait AbiCompatibleForWrite: Copy + sealed::Sealed {}
+pub unsafe trait AbiCompatibleForWrite: sealed::Sealed {}
 
 macro_rules! impl_abi_compatible {
     ($($ty:ty),* $(,)?) => {
@@ -414,7 +417,10 @@ impl<T: AbiCompatibleForWrite> DiplomatWriteGeneric<T> {
 
     /// Appends a contiguous slice of elements into the buffer.
     #[inline]
-    pub fn write_slice(&mut self, slice: &[T]) {
+    pub fn write_slice(&mut self, slice: &[T])
+    where
+        T: Copy,
+    {
         if self.raw.grow_failed || slice.is_empty() {
             return;
         }
@@ -439,7 +445,8 @@ impl<T: AbiCompatibleForWrite> DiplomatWriteGeneric<T> {
         }
         debug_assert!(needed_bytes <= self.raw.cap);
         // SAFETY:
-        // 1. `slice.as_ptr()` is valid for `byte_len` bytes.
+        // 1. `slice.as_ptr()` is valid for `byte_len` bytes, and `T: Copy` prevents
+        //    duplicating ownership when bitwise-copying out of `&[T]`.
         // 2. `self.raw.buf.add(self.raw.len)` is valid for `byte_len` bytes (`needed_bytes <= self.raw.cap`).
         // 3. The two memory regions do not overlap because `&mut self` exclusively borrows the write buffer.
         unsafe {
