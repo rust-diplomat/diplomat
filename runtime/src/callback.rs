@@ -38,10 +38,33 @@ pub struct Callback<ReturnType> {
     ///
     /// Note: Mutating this field directly in Rust is unsound, and this field will become
     /// private in `diplomat-runtime` 1.0 ([#1239](https://github.com/rust-diplomat/diplomat/issues/1239)).
+    /// Use [`Callback::new()`] to construct a [`Callback`] in Rust.
     pub destructor: Option<unsafe extern "C" fn(*mut c_void)>,
 }
 
 impl<ReturnType> Callback<ReturnType> {
+    /// Constructs a [`Callback`] from raw FFI parts.
+    ///
+    /// # Safety
+    ///
+    /// - If `destructor` is `Some(f)`, calling `f(data)` once when this [`Callback`] is
+    ///   dropped must be sound (in particular, `data` must remain valid until drop and must
+    ///   not be freed elsewhere).
+    /// - `run_callback` must be valid to invoke with `data` and the arguments expected by the
+    ///   receiving Diplomat FFI function for as long as this [`Callback`] is alive.
+    #[inline]
+    pub const unsafe fn new(
+        data: *mut c_void,
+        run_callback: unsafe extern "C" fn(*mut c_void, ...) -> ReturnType,
+        destructor: Option<unsafe extern "C" fn(*mut c_void)>,
+    ) -> Self {
+        Self {
+            data,
+            run_callback,
+            destructor,
+        }
+    }
+
     /// Returns the opaque data pointer passed to the callback.
     #[inline]
     pub const fn data(&self) -> *mut c_void {
@@ -92,16 +115,24 @@ extern "system" fn destroy_rust_jvm_cookie(global_ref_boxed: jlong) {
 
 #[cfg(test)]
 mod tests {
+    use core::cell::Cell;
+
     use super::*;
 
     unsafe extern "C" fn dummy_callback(_data: *mut c_void) -> i32 {
         0
     }
 
+    unsafe extern "C" fn count_drop(data: *mut c_void) {
+        // SAFETY: Test passes a live `&Cell<usize>` as `data` that outlives the `Callback`.
+        let count = unsafe { &*data.cast::<Cell<usize>>() };
+        count.set(count.get() + 1);
+    }
+
     #[test]
     fn callback_getters() {
-        let mut val = 42i32;
-        let data_ptr = (&raw mut val).cast::<c_void>();
+        let drops: Cell<usize> = Cell::new(0);
+        let data_ptr = (&raw const drops).cast::<c_void>().cast_mut();
         // SAFETY: Test-only function pointer cast; `run_callback` is never invoked.
         let run_callback = unsafe {
             core::mem::transmute::<
@@ -109,12 +140,12 @@ mod tests {
                 unsafe extern "C" fn(*mut c_void, ...) -> i32,
             >(dummy_callback)
         };
-        let cb = Callback {
-            data: data_ptr,
-            run_callback,
-            destructor: None,
-        };
+        // SAFETY: `drops` outlives `cb`, and `count_drop` only reads the `Cell` via shared ref.
+        let cb = unsafe { Callback::new(data_ptr, run_callback, Some(count_drop)) };
         assert_eq!(cb.data(), data_ptr);
         assert!(core::ptr::fn_addr_eq(cb.run_callback(), run_callback));
+        assert_eq!(drops.get(), 0);
+        drop(cb);
+        assert_eq!(drops.get(), 1);
     }
 }
