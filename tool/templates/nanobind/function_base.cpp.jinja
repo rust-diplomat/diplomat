@@ -14,12 +14,16 @@ nb::overload_cast<{% for p in &overload_params -%} {{- p.type_name -}} {%- if !l
 &{{- method_name_cpp_inner(method_name) -}}
 {%- if m.overloads.len() > 0 -%} {%- if is_const %}, nb::const_ {%- endif -%} ) {%- endif -%}
 {%- endmacro -%}
-{%- macro method_name_cpp(pre_call="std::move(maybe_op_unwrap(", post_call="))") -%}
+{#- wrap_none must be false when the caller isn't a function pointer, or when Nanobind needs the original return type (constructors) -#}
+{%- macro method_name_cpp(pre_call="std::move(maybe_op_unwrap(", post_call="))", wrap_none=true) -%}
     {%- decl success_owned_op -%}
+    {%- decl success_optional_op -%}
     {%- if let hir::SuccessType::OutType(hir::Type::Opaque(op)) = m.method.output.success_type() -%}
     {%- let success_owned_op = op.is_owned() -%}
+    {%- let success_optional_op = wrap_none && op.is_optional() -%}
     {%- else -%}
     {%- let success_owned_op = false -%}
+    {%- let success_optional_op = false -%}
     {%- endif -%}
 
     {%- decl failure_owned_op -%}
@@ -29,6 +33,10 @@ nb::overload_cast<{% for p in &overload_params -%} {{- p.type_name -}} {%- if !l
     {%- let failure_owned_op = false -%}
     {%- endif -%}
     
+    {%- if success_optional_op -%}
+    maybe_none_wrap(
+    {%- endif -%}
+
     {%- if m.has_op_cb -%}
     swap_lvalue_wrap(
     {%- endif -%}
@@ -44,6 +52,10 @@ nb::overload_cast<{% for p in &overload_params -%} {{- p.type_name -}} {%- if !l
     {%- endif -%}
     
     {%- if m.has_op_cb -%}
+    )
+    {%- endif -%}
+
+    {%- if success_optional_op -%}
     )
     {%- endif -%}
 

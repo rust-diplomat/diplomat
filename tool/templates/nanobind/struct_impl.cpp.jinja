@@ -39,7 +39,11 @@ st
     {%- for f in fields %}
     {%- if let hir::Type::Opaque(op) = f.ty && op.is_owned() %}
     .def_prop_{{prop_type}}("{{f.name}}",
+        {%- if op.is_optional() %}
+        [](const {{type_name}}& self) { return make_maybe_none(self.{{f.name}}.get()); }
+        {%- else %}
         [](const {{type_name}}& self) { return self.{{f.name}}.get(); }
+        {%- endif %}
     {%- if !is_out %},
         []({{type_name}}& self, {{f.type_name}}&& v) { self.{{f.name}} = std::move(v); }
     {%- endif %}
