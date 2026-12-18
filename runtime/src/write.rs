@@ -87,7 +87,7 @@ use core::{fmt, ptr};
 ///  - `grow()` must either return false or update `buf` and `cap` for a valid buffer
 ///    of at least the requested buffer size.
 ///  - If grow_failed is true all safety invariants on buf/cap/len MUST still hold.
-///  - `DiplomatWrite::flush()` must be idempotent: it must be safe to call multiple times.
+///  - `DiplomatWrite::internal_flush()` must be idempotent: it must be safe to call multiple times.
 #[repr(C)]
 pub struct DiplomatWrite {
     /// Context pointer for additional data needed by `grow()` and `flush()`. May be `null`.
@@ -127,13 +127,6 @@ impl DiplomatWrite {
     /// This is safe to call, but you should not ever need to.
     pub fn internal_flush(&mut self) {
         (self.flush)(self);
-    }
-
-    // TODO(#958) remove this before 1.0
-    #[doc(hidden)]
-    #[deprecated(note = "use internal_flush instead")]
-    pub fn flush(&mut self) {
-        self.internal_flush();
     }
 
     /// Returns a pointer to the bytes written so far.
@@ -552,13 +545,6 @@ impl<T: AbiCompatibleForWrite> DiplomatWriteGeneric<T> {
     /// This is safe to call, but you should not ever need to.
     pub fn internal_flush(&mut self) {
         self.raw.internal_flush();
-    }
-
-    // TODO(#958) remove this before 1.0
-    #[doc(hidden)]
-    #[deprecated(note = "use internal_flush instead")]
-    pub fn flush(&mut self) {
-        self.internal_flush();
     }
 }
 
