@@ -127,7 +127,7 @@ fn param_conversion(
                     #(#all_params_conversion)*
                     let _ = &#cb_wrap_ident; // Force the lambda to capture the full object, see https://doc.rust-lang.org/edition-guide/rust-2021/disjoint-capture-in-closures.html
                     std::mem::transmute::<unsafe extern "C" fn (*mut c_void, ...) -> #cb_ret_type, unsafe extern "C" fn (*#mutability c_void, #(#cb_arg_type_list,)*) -> #cb_ret_type>
-                        (#cb_wrap_ident.run_callback)(#cb_wrap_ident.data, #(#cb_param_list,)*) #conversion
+                        (#cb_wrap_ident.run_callback())(#cb_wrap_ident.data(), #(#cb_param_list,)*) #conversion
                 };
             };
             Some(parse2(tokens).unwrap())

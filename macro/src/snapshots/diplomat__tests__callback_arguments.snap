@@ -51,7 +51,7 @@ mod ffi {
             std::mem::transmute::<
                 unsafe extern "C" fn(*mut c_void, ...) -> i32,
                 unsafe extern "C" fn(*const c_void, i32) -> i32,
-            >(f.run_callback)(f.data, arg0)
+            >(f.run_callback())(f.data(), arg0)
         };
         Wrapper::test_multi_arg_callback(f, x)
     }
@@ -70,7 +70,7 @@ mod ffi {
                     i32,
                     diplomat_runtime::DiplomatValidUtf8Slice,
                 ) -> (),
-            >(f.run_callback)(f.data, arg0, arg1)
+            >(f.run_callback())(f.data(), arg0, arg1)
                 .into()
         };
         Wrapper::test_multiarg_void_callback(f)
@@ -87,7 +87,7 @@ mod ffi {
                     *const c_void,
                     diplomat_runtime::DiplomatSlice<u8>,
                 ) -> (),
-            >(g.run_callback)(g.data, arg0)
+            >(g.run_callback())(g.data(), arg0)
                 .into()
         };
         Wrapper::test_mod_array(g)
@@ -102,7 +102,7 @@ mod ffi {
             std::mem::transmute::<
                 unsafe extern "C" fn(*mut c_void, ...) -> (),
                 unsafe extern "C" fn(*const c_void) -> (),
-            >(h.run_callback)(h.data)
+            >(h.run_callback())(h.data())
                 .into()
         };
         Wrapper::test_no_args(h)
@@ -117,7 +117,7 @@ mod ffi {
             std::mem::transmute::<
                 unsafe extern "C" fn(*mut c_void, ...) -> i32,
                 unsafe extern "C" fn(*const c_void, TestingStruct) -> i32,
-            >(f.run_callback)(f.data, arg0)
+            >(f.run_callback())(f.data(), arg0)
         };
         Wrapper::test_cb_with_struct(f)
     }
@@ -132,14 +132,14 @@ mod ffi {
             std::mem::transmute::<
                 unsafe extern "C" fn(*mut c_void, ...) -> i32,
                 unsafe extern "C" fn(*const c_void) -> i32,
-            >(f.run_callback)(f.data)
+            >(f.run_callback())(f.data())
         };
         let g = move |arg0: i32| unsafe {
             let _ = &g;
             std::mem::transmute::<
                 unsafe extern "C" fn(*mut c_void, ...) -> i32,
                 unsafe extern "C" fn(*const c_void, i32) -> i32,
-            >(g.run_callback)(g.data, arg0)
+            >(g.run_callback())(g.data(), arg0)
         };
         Wrapper::test_multiple_cb_args(f, g)
     }

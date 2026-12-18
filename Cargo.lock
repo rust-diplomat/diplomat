@@ -366,7 +366,7 @@ checksum = "7a81dae078cea95a014a339291cec439d2f232ebe854a9d672b796c6afafa9b7"
 
 [[package]]
 name = "diplomat"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "diplomat_core",
  "insta",
@@ -400,7 +400,7 @@ dependencies = [
 
 [[package]]
 name = "diplomat-runtime"
-version = "0.16.2"
+version = "0.16.3"
 dependencies = [
  "diplomat",
  "jni",
