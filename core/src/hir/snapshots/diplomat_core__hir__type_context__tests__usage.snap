@@ -1236,6 +1236,7 @@ TypeContext {
                 optioned: false,
                 results: [],
             },
+            invariant: false,
         },
         OpaqueDef {
             docs: Docs {
@@ -1310,6 +1311,7 @@ TypeContext {
                 optioned: true,
                 results: [],
             },
+            invariant: false,
         },
         OpaqueDef {
             docs: Docs {
@@ -1460,6 +1462,7 @@ TypeContext {
                     ),
                 ],
             },
+            invariant: false,
         },
         OpaqueDef {
             docs: Docs {
@@ -1534,6 +1537,7 @@ TypeContext {
                 optioned: false,
                 results: [],
             },
+            invariant: false,
         },
     ],
     enums: [],

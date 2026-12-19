@@ -27,3 +27,6 @@ pretty-print = ["diplomat_core/pretty-print"]
 [dev-dependencies]
 insta = "1.7.1"
 prettyplease = "0.3.0"
+# Checks the variance check `#[diplomat::bridge]` emits (`tests/variance_check.rs`).
+trybuild = "1"
+diplomat-runtime = { path = "../runtime" }

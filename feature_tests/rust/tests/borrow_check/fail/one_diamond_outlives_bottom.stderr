@@ -1,0 +1,12 @@
+error: lifetime may not live long enough
+  --> tests/borrow_check/fail/one_diamond_outlives_bottom.rs:11:5
+   |
+ 5 | fn diamond_bottom<'t, 'b>(
+   |                   --  -- lifetime `'b` defined here
+   |                   |
+   |                   lifetime `'t` defined here
+...
+11 |     One::diamond_bottom(top, left, right, bottom)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function was supposed to return data with lifetime `'t` but it is returning data with lifetime `'b`
+   |
+   = help: consider adding the following bound: `'b: 't`
