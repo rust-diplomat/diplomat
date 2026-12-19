@@ -7,9 +7,9 @@
 #include <stdbool.h>
 #include "diplomat_runtime.h"
 
-#include "diplomat_feature_tests_import/TestEnum.d.h"
-#include "diplomat_feature_tests_import/TestOpaque.d.h"
-#include "diplomat_feature_tests_import/TestStruct.d.h"
+#include "../../import/c/include/TestEnum.d.h"
+#include "../../import/c/include/TestOpaque.d.h"
+#include "../../import/c/include/TestStruct.d.h"
 
 
 
