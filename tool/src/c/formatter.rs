@@ -5,6 +5,7 @@ use diplomat_core::hir::{
     TyPosition, TypeContext, TypeId,
 };
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 /// This type mediates all formatting
@@ -22,6 +23,8 @@ pub struct CFormatter<'tcx> {
     docs_url_gen: &'tcx DocsUrlGenerator,
 
     lib_name: Option<String>,
+
+    import_paths : BTreeMap<String, String>,
 }
 
 pub(crate) const CAPI_NAMESPACE: &str = "capi";
@@ -32,12 +35,14 @@ impl<'tcx> CFormatter<'tcx> {
         is_for_cpp: bool,
         config: &crate::Config,
         docs_url_gen: &'tcx DocsUrlGenerator,
+        import_paths : BTreeMap<String, String>,
     ) -> Self {
         Self {
             tcx,
             is_for_cpp,
             lib_name: config.shared_config.lib_name.clone(),
             docs_url_gen,
+            import_paths,
         }
     }
     pub fn tcx(&self) -> &'tcx TypeContext {
@@ -144,6 +149,12 @@ impl<'tcx> CFormatter<'tcx> {
         self.diplomat_namespace_for_custom_type(name, attrs.namespace.as_deref())
     }
 
+    fn get_relative_import_path(&self, import_name : Option<&String>) -> Option<String> {
+        import_name.map(|n| {
+            self.import_paths.get(n).unwrap_or(n).clone()
+        })
+    }
+
     /// Resolve and format the name of a type for use in header names: decl version
     //
     /// Enums can't be forward-declared in C, but we do want enums to have methods,
@@ -155,7 +166,7 @@ impl<'tcx> CFormatter<'tcx> {
         let type_name = match id {
             SymbolId::TypeId(id) => {
                 format!("{}{}", if let Some(i) = id.get_import_id().and_then(|i| {
-                    self.tcx.get_import_name(i)
+                    self.get_relative_import_path(self.tcx.get_import_name(i))
                 }) {
                     format!("{}/", i)
                 } else {
@@ -172,7 +183,7 @@ impl<'tcx> CFormatter<'tcx> {
         let type_name = match id {
             SymbolId::TypeId(id) => {
                 format!("{}{}", if let Some(i) = id.get_import_id().and_then(|i| {
-                    self.tcx.get_import_name(i)
+                    self.get_relative_import_path(self.tcx.get_import_name(i))
                 }) {
                     format!("{i}/")
                 } else {

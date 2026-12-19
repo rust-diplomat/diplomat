@@ -13,7 +13,7 @@ use syn::{
 use toml::{value::Table, Value};
 
 use crate::{
-    cpp::CppConfig, demo_gen::DemoConfig, dotnet::DotnetConfig, js::JsConfig, kotlin::KotlinConfig,
+    c::CConfig, cpp::CppConfig, demo_gen::DemoConfig, dotnet::DotnetConfig, js::JsConfig, kotlin::KotlinConfig,
 };
 use diplomat_core::hir::LoweringConfig;
 
@@ -182,6 +182,8 @@ pub struct Config {
     pub cpp_config: CppConfig,
     #[serde(rename = "dotnet")]
     pub dotnet_config: DotnetConfig,
+    #[serde(rename = "c")]
+    pub c_config : CConfig,
     /// Any language can override what's in [`SharedConfig`]. This is a structure that holds information about those specific overrides. [`Config`] will update [`SharedConfig`] based on the current language.
     #[serde(skip)]
     pub language_overrides: HashMap<String, Value>,
@@ -228,7 +230,7 @@ impl Config {
             if SharedConfig::overrides_shared(key) {
                 self.language_overrides.insert(key.to_string(), value);
             } else {
-                panic!("C does not have a config");
+                self.c_config.set(&key.replace("c.", ""), value);
             }
         } else {
             self.shared_config.set(key, value)

@@ -4,6 +4,7 @@ unsafe_references_in_callbacks = true
 
 [c]
 import_map = { diplomat_feature_tests_import = "./import/types.diplomat_env" }
+import_relative_paths = { diplomat_feature_tests_import = "../../import/c/include" }
 
 [kotlin]
 domain = "dev.diplomattest"
