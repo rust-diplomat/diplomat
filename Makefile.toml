@@ -507,8 +507,6 @@ script = '''
 exit_on_error true
 !include_files ./support/functions.ds
 generate_generic feature_tests c include
-mkdir c/include/diplomat_feature_tests_import
-mv import/c/include c/include/diplomat_feature_tests_import
 '''
 dependencies=['gen-c-dependency']
 
