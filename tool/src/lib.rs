@@ -2,6 +2,7 @@
 // #![deny(non_exhaustive_omitted_patterns)] // diplomat_core uses non_exhaustive a lot; we should never miss its patterns
 
 pub mod config;
+pub mod versioned_env;
 // Custom askama filters
 pub(crate) mod filters;
 
@@ -30,6 +31,8 @@ use std::fmt;
 use std::path::Path;
 
 pub use hir::DocsUrlGenerator;
+
+use crate::versioned_env::{DIPLOMAT_VERSION, VersionedEnv};
 
 pub fn get_supported(target_language: &str) -> hir::BackendAttrSupport {
     match target_language {
@@ -80,10 +83,12 @@ pub fn gen_env(entry : &Path, config : config::SharedConfig, out : &Path, pretty
 
     // FIXME: Include info, better error messages
     let file = diplomat_core::ast::File::from_syn(&module, Some(ModuleIncludeInfo::new(&manifest_path, cache)), &diplomat_core::ast::SpanLocation::FilePath(entry_parent.to_string_lossy().into()));
+
+    let out_env = VersionedEnv::new(file.all_types());
     let out_types = if pretty {
-        ron::ser::to_string_pretty(&file.all_types(), ron::ser::PrettyConfig::default()).expect("Could not serialize")
+        ron::ser::to_string_pretty(&out_env, ron::ser::PrettyConfig::default()).expect("Could not serialize")
     } else {
-        ron::to_string(&file.all_types()).expect("Could not serialize")
+        ron::to_string(&out_env).expect("Could not serialize")
     };
 
     std::fs::write(out, out_types)?;
@@ -163,9 +168,13 @@ pub fn gen(
 
         let read = std::fs::read_to_string(path).expect(&format!("Could not read import crate: {import_entry:?}"));
         
-        let env : diplomat_core::Env = ron::from_str(&read).expect("Could not parse Env");
+        let env : VersionedEnv = ron::from_str(&read).expect("Could not parse Env");
+        if *env.version() != DIPLOMAT_VERSION {
+            eprintln!("Version mismatch on import. Expected {DIPLOMAT_VERSION:?}, got {:?}", env.version());
+            std::process::exit(1);
+        }
 
-        (crate_name.clone(), env)
+        (crate_name.clone(), env.env)
     }).collect();
 
     let lowering_config = config.shared_config.lowering_config();
