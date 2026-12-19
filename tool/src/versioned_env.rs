@@ -22,6 +22,9 @@ pub struct VersionedEnv {
 
 impl VersionedEnv {
     pub fn new(env : Env) -> Self {
+        if DIPLOMAT_VERSION.major == 0 && DIPLOMAT_VERSION.minor == 0 && DIPLOMAT_VERSION.patch == 0 {
+            panic!("Invalid Diplomat tool version");
+        }
         VersionedEnv { env, version: DIPLOMAT_VERSION }
     }
 
