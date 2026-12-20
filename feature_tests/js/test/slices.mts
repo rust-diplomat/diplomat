@@ -27,6 +27,11 @@ test("Float64Vec", (t) => {
   t.deepEqual(data.borrow(), input);
 });
 
+test("Float64Vec from chars", (t) => {
+  let data = Float64Vec.newChar([65, 66]);
+  t.deepEqual(data.borrow(), [65, 66]);
+});
+
 test("String Owned", async (t) => {
   let s = MyString.newOwned("This is a test.");
   t.is(s.borrow(), "This is a test.");

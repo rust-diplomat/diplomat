@@ -125,6 +125,24 @@ export class Float64Vec {
         }
     }
 
+    static newChar(v) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const vSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.slice(wasm, v, "u32")));
+
+        const result = wasm.Float64Vec_new_char(vSlice.ptr);
+
+        try {
+            return new Float64Vec(diplomatRuntime.internalConstructor, result, []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
+        }
+    }
+
     static newF64BeBytes(v) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 

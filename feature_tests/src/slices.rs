@@ -126,6 +126,12 @@ pub mod ffi {
             Box::new(Self(v.iter().map(|&x| x as f64).collect()))
         }
 
+        #[diplomat::attr(auto, named_constructor = "char")]
+        #[diplomat::attr(not(js), disable)]
+        pub fn new_char(v: &[DiplomatChar]) -> Box<Float64Vec> {
+            Box::new(Self(v.iter().map(|&x| x as f64).collect()))
+        }
+
         #[diplomat::attr(auto, named_constructor = "f64BeBytes")]
         pub fn new_f64_be_bytes(v: &[DiplomatByte]) -> Box<Float64Vec> {
             Box::new(Self(
