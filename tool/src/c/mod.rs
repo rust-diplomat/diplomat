@@ -51,6 +51,8 @@ pub(crate) fn attr_support() -> BackendAttrSupport {
     a.generic_writeables = true;
     a.utf16_writeables = true;
 
+    a.imports = true;
+
     a
 }
 

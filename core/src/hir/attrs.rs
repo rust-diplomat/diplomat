@@ -1448,6 +1448,9 @@ pub struct BackendAttrSupport {
     pub generic_writeables: bool,
     /// Whether the language supports `DiplomatWrite16` UTF-16 string writeables.
     pub utf16_writeables: bool,
+
+    /// Whether the backend supports importing from other crates (this is `import_map` in Diplomat tool)
+    pub imports : bool,
 }
 
 impl BackendAttrSupport {
@@ -1497,6 +1500,7 @@ impl BackendAttrSupport {
             callback_returns_must_be_fallible: true,
             generic_writeables: true,
             utf16_writeables: true,
+            imports: true,
         }
     }
 
@@ -1540,6 +1544,7 @@ impl BackendAttrSupport {
             "owned_byte_slice_returns" => Some(self.owned_byte_slice_returns),
             "generic_writeables" => Some(self.generic_writeables),
             "utf16_writeables" => Some(self.utf16_writeables),
+            "imports" => Some(self.imports),
             _ => None,
         }
     }
@@ -1702,6 +1707,7 @@ impl AttributeValidator for BasicAttributeValidator {
                 callback_returns_must_be_fallible,
                 generic_writeables,
                 utf16_writeables,
+                imports,
             } = self.support;
             match value {
                 "namespacing" => namespacing,
@@ -1747,6 +1753,7 @@ impl AttributeValidator for BasicAttributeValidator {
                 "callback_returns_must_be_fallible" => callback_returns_must_be_fallible,
                 "generic_writeables" => generic_writeables,
                 "utf16_writeables" => utf16_writeables,
+                "imports" => imports,
                 _ => {
                     return Err(LoweringError::other(format!(
                         "Unknown supports = value found: {value}"
