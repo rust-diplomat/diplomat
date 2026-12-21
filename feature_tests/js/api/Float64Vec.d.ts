@@ -18,6 +18,8 @@ export class Float64Vec {
 
     static newUsize(v: Array<number>): Float64Vec;
 
+    static newChar(v: Array<codepoint>): Float64Vec;
+
     static newF64BeBytes(v: Uint8Array): Float64Vec;
 
     get asSlice(): Array<number>;
