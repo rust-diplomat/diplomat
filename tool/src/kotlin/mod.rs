@@ -934,7 +934,10 @@ val intermediateOption = {val_name}.option() ?: return null
                         if let Some(type_id) = err.id() {
                             let resolved = self.tcx.resolve_type(type_id);
                             if !resolved.attrs().custom_errors {
-                                panic!("Type {:?} must have the `error` attribute to be used as an error result", self.formatter.fmt_type_name(type_id));
+                                self.errors.push_error(format!(
+                                    "Type {:?} must have the `error` attribute to be used as an error result",
+                                    self.formatter.fmt_type_name(type_id)
+                                ));
                             }
                         }
                         let err_converter = ".err()";
@@ -2778,5 +2781,68 @@ mod test {
             let (_, result) = ty_gen_cx.gen_opaque_def(opaque_def, &type_name);
             insta::assert_snapshot!(result)
         }
+    }
+
+    #[test]
+    fn test_error_type_without_error_attr_is_reported() {
+        let tk_stream = quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                #[diplomat::opaque]
+                struct MyError;
+
+                #[diplomat::opaque]
+                struct MyOpaque;
+
+                impl MyOpaque {
+                    pub fn first() -> Result<(), Box<MyError>> {
+                        unimplemented!()
+                    }
+
+                    pub fn second() -> Result<i32, Box<MyError>> {
+                        unimplemented!()
+                    }
+                }
+            }
+        };
+        let tcx = new_tcx(tk_stream);
+        let (id, opaque_def) = tcx
+            .all_types()
+            .find_map(|(id, def)| match def {
+                TypeDef::Opaque(o) if o.name.as_str() == "MyOpaque" => Some((id, o)),
+                _ => None,
+            })
+            .expect("Failed to find MyOpaque");
+        let error_store = ErrorStore::default();
+        let docs_urls = HashMap::new();
+        let docs_generator = diplomat_core::hir::DocsUrlGenerator::with_base_urls(None, docs_urls);
+        let formatter = KotlinFormatter::new(&tcx, None, &docs_generator);
+        let mut callback_params = Vec::new();
+        let mut ty_gen_cx = ItemGenContext {
+            tcx: &tcx,
+            formatter: &formatter,
+            result_types: RefCell::new(BTreeSet::new()),
+            errors: &error_store,
+            callback_params: &mut callback_params,
+            lib_name: "somelib",
+            dylib_name: "somelib",
+            domain: "dev.diplomattest",
+            use_finalizers_not_cleaners: false,
+        };
+        let _guard = error_store.set_context_ty((&opaque_def.name).into());
+        let type_name = formatter.fmt_type_name(id);
+        ty_gen_cx.gen_opaque_def(opaque_def, &type_name);
+
+        let errors: Vec<_> = error_store
+            .take_all()
+            .into_iter()
+            .map(|(context, error)| format!("{context}: {error}"))
+            .collect();
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert!(errors[0].starts_with("MyOpaque::first: "), "{errors:?}");
+        assert!(
+            errors[1].contains("must have the `error` attribute"),
+            "{errors:?}"
+        );
     }
 }
