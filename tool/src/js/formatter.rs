@@ -70,20 +70,24 @@ impl<'tcx> JSFormatter<'tcx> {
         Self { tcx, docs_url_gen }
     }
 
-    /// Given a [`TypeId`] that we're reading, make sure to rename it appropriately, or throw an error if it's reserved.
+    /// Given a [`TypeId`] that we're reading, make sure to rename it appropriately.
     pub fn fmt_type_name(&self, id: TypeId) -> Cow<'tcx, str> {
         let type_def = self.tcx.resolve_type(id);
 
-        let name = type_def
+        type_def
             .attrs()
             .rename
-            .apply(type_def.name().as_str().into());
+            .apply(type_def.name().as_str().into())
+    }
 
-        if RESERVED_TYPES.contains(&&*name) || RESERVED.contains(&&*name) {
-            panic!("{name} is not an allowed type in JS. Please rename.")
+    pub fn type_name_error(&self, name: &str) -> Option<String> {
+        if RESERVED_TYPES.contains(&name) || RESERVED.contains(&name) {
+            Some(format!(
+                "{name} is not an allowed type in JS. Please rename."
+            ))
+        } else {
+            None
         }
-
-        name
     }
 
     /// Generate a `.mjs` or `.d.ts` file name. Just don't give it that extension yet.

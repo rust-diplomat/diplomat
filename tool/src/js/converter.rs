@@ -91,6 +91,12 @@ impl<'tcx> ItemGenContext<'_, 'tcx> {
             }
             Type::Slice(hir::Slice::Str(..)) => self.formatter.fmt_string().into(),
             Type::Slice(hir::Slice::Primitive(_, p)) => {
+                if matches!(p, PrimitiveType::Int128(_)) {
+                    self.errors.push_error(
+                        "Int128 slices are not a supported type for the JS backend.".into(),
+                    );
+                    return "unknown".into();
+                }
                 self.formatter.fmt_primitive_list_type(p).into()
             }
             Type::Slice(hir::Slice::Strs(..)) => "Array<string>".into(),
@@ -281,15 +287,24 @@ impl<'tcx> ItemGenContext<'_, 'tcx> {
         match ty {
             Type::Enum(..) => format!("diplomatRuntime.enumDiscriminant(wasm, {pointer})").into(),
             Type::Opaque(..) => format!("diplomatRuntime.ptrRead(wasm, {pointer})").into(),
-            Type::Primitive(p) => format!(
-                "(new {ctor}(wasm.memory.buffer, {pointer}, 1))[0]{cmp}",
-                ctor = self.formatter.fmt_primitive_slice(*p),
-                cmp = match p {
-                    PrimitiveType::Bool => " === 1",
-                    _ => "",
+            Type::Primitive(p) => {
+                if matches!(p, PrimitiveType::Int128(_)) {
+                    self.errors.push_error(
+                        "Int128 values requiring buffer conversion are not supported by the JS backend."
+                            .into(),
+                    );
+                    return "undefined".into();
                 }
-            )
-            .into(),
+                format!(
+                    "(new {ctor}(wasm.memory.buffer, {pointer}, 1))[0]{cmp}",
+                    ctor = self.formatter.fmt_primitive_slice(*p),
+                    cmp = match p {
+                        PrimitiveType::Bool => " === 1",
+                        _ => "",
+                    }
+                )
+                .into()
+            }
             Type::Struct(st)
                 if match st.id() {
                     hir::TypeId::OutStruct(s) => {
@@ -644,6 +659,16 @@ impl<'tcx> ItemGenContext<'_, 'tcx> {
         gen_context: JsToCConversionContext,
     ) -> Cow<'tcx, str> {
         match *ty {
+            Type::Primitive(p)
+                if matches!(gen_context, JsToCConversionContext::WriteToBuffer(..))
+                    && matches!(p, PrimitiveType::Int128(_)) =>
+            {
+                self.errors.push_error(
+                    "Int128 values requiring buffer conversion are not supported by the JS backend."
+                        .into(),
+                );
+                "undefined".into()
+            }
             Type::Primitive(p) => self.maybe_wrap_in_write(js_name, gen_context, p),
             Type::Opaque(ref op) if op.is_optional() => self.maybe_wrap_in_write(
                 format!("{js_name} === null || {js_name} instanceof {ty} ? {js_name}?.ffiValue ?? 0 : typeError('{js_name}', '{ty}')", ty = self.formatter.fmt_type_name(op.tcx_id.into())).into(),
