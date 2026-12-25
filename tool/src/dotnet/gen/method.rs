@@ -118,10 +118,10 @@ impl RawExpr {
     }
 }
 
-impl TryFrom<&str> for RawExpr {
-    type Error = RawExprParseError;
+impl core::str::FromStr for RawExpr {
+    type Err = RawExprParseError;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         let (local, kind) = match value {
             "result" => ("result", RawExprKind::Result),
             "result.Ok" => ("result", RawExprKind::ResultOk),
