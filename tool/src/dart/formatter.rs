@@ -81,7 +81,8 @@ impl<'tcx> DartFormatter<'tcx> {
         resolved.attrs().rename.apply(candidate.into())
     }
 
-    pub fn type_name_error(&self, name: &str) -> Option<String> {
+    /// Report an error if `name` is not a valid Dart type name.
+    pub fn report_if_type_name_error(&self, name: &str) -> Option<String> {
         if DISALLOWED_CORE_TYPES.contains(&name) {
             Some(format!(
                 "{name:?} is not a valid Dart type name. Please rename."

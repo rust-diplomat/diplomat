@@ -170,7 +170,7 @@ impl<'cx> ItemGenContext<'_, 'cx> {
         let _guard = self.errors.set_context_ty(ty.name_with_span().into());
 
         let name = self.formatter.fmt_type_name(id);
-        if let Some(error) = self.formatter.type_name_error(&name) {
+        if let Some(error) = self.formatter.report_if_type_name_error(&name) {
             self.errors.push_error(error);
         }
         (
@@ -275,7 +275,7 @@ impl<'cx> ItemGenContext<'_, 'cx> {
             .fields
             .iter()
             .map(|field| {
-                self.report_int128_type(&field.ty);
+                self.report_error_if_i128(&field.ty);
                 let name = self.formatter.fmt_param_name(field.name.as_str());
 
                 let annotation = match field.ty {
@@ -489,9 +489,9 @@ impl<'cx> ItemGenContext<'_, 'cx> {
         let _guard = self.errors.set_context_method((&method.name).into());
 
         for param in &method.params {
-            self.report_int128_type(&param.ty);
+            self.report_error_if_i128(&param.ty);
         }
-        self.report_int128_return_type(&method.output);
+        self.report_error_if_i128_return_type(&method.output);
 
         let mut visitor = method.borrowing_param_visitor(self.tcx, false);
 
@@ -731,7 +731,7 @@ impl<'cx> ItemGenContext<'_, 'cx> {
         }
 
         if let Some(ref val) = special_method_presence.iterator {
-            self.report_int128_success_type(val);
+            self.report_error_if_i128_success_type(val);
             let val = self.gen_success_ty(val);
             info.implements
                 .insert(format!("core.Iterator<{}>", val).into());
@@ -744,7 +744,7 @@ impl<'cx> ItemGenContext<'_, 'cx> {
                     .push_error("Found iterable not returning an iterator type".into());
                 return info;
             };
-            self.report_int128_success_type(val);
+            self.report_error_if_i128_success_type(val);
             let val = self.gen_success_ty(val);
             info.mixins.insert(format!("core.Iterable<{}>", val).into());
             info.iterable = Some(val);
@@ -753,43 +753,47 @@ impl<'cx> ItemGenContext<'_, 'cx> {
         info
     }
 
-    fn report_int128_primitive(&self, primitive: hir::PrimitiveType) {
+    /// Report an error if `primitive` is a 128-bit integer.
+    fn report_error_if_i128_prim(&self, primitive: hir::PrimitiveType) {
         if let hir::PrimitiveType::Int128(ty) = primitive {
             self.errors
                 .push_error(format!("{} is not supported in Dart.", ty.as_str()));
         }
     }
 
-    fn report_int128_type<P: TyPosition>(&self, ty: &Type<P>) {
+    /// Report an error if `ty` contains a 128-bit integer.
+    fn report_error_if_i128<P: TyPosition>(&self, ty: &Type<P>) {
         match ty {
-            Type::Primitive(primitive) => self.report_int128_primitive(*primitive),
+            Type::Primitive(primitive) => self.report_error_if_i128_prim(*primitive),
             Type::Slice(hir::Slice::Primitive(_, primitive)) => {
-                self.report_int128_primitive(*primitive)
+                self.report_error_if_i128_prim(*primitive)
             }
-            Type::DiplomatOption(inner) => self.report_int128_type(inner),
+            Type::DiplomatOption(inner) => self.report_error_if_i128(inner),
             _ => {}
         }
     }
 
-    fn report_int128_success_type(&self, ty: &SuccessType) {
+    /// Report an error if `ty` contains a 128-bit integer.
+    fn report_error_if_i128_success_type(&self, ty: &SuccessType) {
         match ty {
             SuccessType::Write(hir::WriteType::Primitive(primitive)) => {
-                self.report_int128_primitive(*primitive)
+                self.report_error_if_i128_prim(*primitive)
             }
-            SuccessType::OutType(ty) => self.report_int128_type(ty),
+            SuccessType::OutType(ty) => self.report_error_if_i128(ty),
             _ => {}
         }
     }
 
-    fn report_int128_return_type(&self, ty: &ReturnType) {
+    /// Report an error if `ty` contains a 128-bit integer.
+    fn report_error_if_i128_return_type(&self, ty: &ReturnType) {
         match ty {
             ReturnType::Infallible(success) | ReturnType::Nullable(success) => {
-                self.report_int128_success_type(success)
+                self.report_error_if_i128_success_type(success)
             }
             ReturnType::Fallible(success, error) => {
-                self.report_int128_success_type(success);
+                self.report_error_if_i128_success_type(success);
                 if let Some(error) = error {
-                    self.report_int128_type(error);
+                    self.report_error_if_i128(error);
                 }
             }
         }

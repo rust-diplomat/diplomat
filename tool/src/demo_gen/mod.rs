@@ -125,7 +125,7 @@ pub(crate) fn run<'tcx>(
 
         {
             let ty_name = formatter.fmt_type_name(id);
-            if let Some(error) = formatter.type_name_error(&ty_name) {
+            if let Some(error) = formatter.report_if_type_name_error(&ty_name) {
                 errors.push_error(error);
             }
             let type_name: String = ty_name.into();
