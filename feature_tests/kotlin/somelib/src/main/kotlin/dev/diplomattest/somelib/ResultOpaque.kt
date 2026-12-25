@@ -183,15 +183,19 @@ class ResultOpaque internal constructor (
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.ResultOpaque_give_self(handle);
-        val nativeOkVal = returnVal.getNativeOk();
-        if (nativeOkVal != null) {
-            return Unit.ok()
-        } else {
-            val selfEdges: List<Any> = listOf(this)
-            val handle = returnVal.getNativeErr()!! 
-            val returnOpaque = ResultOpaque(handle, selfEdges, false)
-            return returnOpaque.err()
+        try {
+            val returnVal = lib.ResultOpaque_give_self(handle);
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                return Unit.ok()
+            } else {
+                val selfEdges: List<Any> = listOf(this)
+                val handle = returnVal.getNativeErr()!! 
+                val returnOpaque = ResultOpaque(handle, selfEdges, false)
+                return returnOpaque.err()
+            }
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
         }
     }
     
@@ -204,21 +208,26 @@ class ResultOpaque internal constructor (
         val aEdges: MutableList<Any> = mutableListOf(this);
         val vSliceMemory = PrimitiveArrayTools.borrowUtf8(v)
         
-        val returnVal = lib.ResultOpaque_takes_str(handle, vSliceMemory.slice);
         try {
+            val returnVal = lib.ResultOpaque_takes_str(handle, vSliceMemory.slice);
             val selfEdges: List<Any> = listOf(this)
             val handle = returnVal 
             val returnOpaque = ResultOpaque(handle, selfEdges, false)
             return returnOpaque
         } finally {
             vSliceMemory.close()
+            java.lang.ref.Reference.reachabilityFence(this)
         }
     }
     
     fun assertInteger(i: Int): Unit {
         
-        val returnVal = lib.ResultOpaque_assert_integer(handle, i);
-        
+        try {
+            val returnVal = lib.ResultOpaque_assert_integer(handle, i);
+            
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

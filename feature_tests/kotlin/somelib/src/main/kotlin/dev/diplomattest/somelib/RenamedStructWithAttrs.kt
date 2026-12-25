@@ -103,13 +103,21 @@ class RenamedStructWithAttrs (var a: Boolean, var b: UInt) {
     
     fun c(): UInt {
         
-        val returnVal = lib.namespace_StructWithAttrs_c(this.toNative());
-        return (returnVal.toUInt())
+        try {
+            val returnVal = lib.namespace_StructWithAttrs_c(this.toNative());
+            return (returnVal.toUInt())
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun deprecated(): Unit {
         
-        val returnVal = lib.namespace_StructWithAttrs_deprecated(this.toNative());
-        
+        try {
+            val returnVal = lib.namespace_StructWithAttrs_deprecated(this.toNative());
+            
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 }

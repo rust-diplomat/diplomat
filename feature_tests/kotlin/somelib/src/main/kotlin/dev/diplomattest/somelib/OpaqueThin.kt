@@ -42,22 +42,34 @@ class OpaqueThin internal constructor (
     
     fun a(): Int {
         
-        val returnVal = lib.OpaqueThin_a(handle);
-        return (returnVal)
+        try {
+            val returnVal = lib.OpaqueThin_a(handle);
+            return (returnVal)
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun b(): Float {
         
-        val returnVal = lib.OpaqueThin_b(handle);
-        return (returnVal)
+        try {
+            val returnVal = lib.OpaqueThin_b(handle);
+            return (returnVal)
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun c(): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.OpaqueThin_c(handle, write);
-        
-        val returnString = DW.writeToString(write)
-        return returnString
+        try {
+            val returnVal = lib.OpaqueThin_c(handle, write);
+            
+            val returnString = DW.writeToString(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

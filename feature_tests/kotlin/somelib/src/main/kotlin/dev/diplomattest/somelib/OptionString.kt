@@ -43,8 +43,8 @@ class OptionString internal constructor (
         fun new_(diplomatStr: String): OptionString? {
             val diplomatStrSliceMemory = PrimitiveArrayTools.borrowUtf8(diplomatStr)
             
-            val returnVal = lib.OptionString_new(diplomatStrSliceMemory.slice);
             try {
+                val returnVal = lib.OptionString_new(diplomatStrSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal ?: return null
                 val returnOpaque = OptionString(handle, selfEdges, true)
@@ -57,14 +57,18 @@ class OptionString internal constructor (
     
     fun write(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.OptionString_write(handle, write);
-        val nativeOkVal = returnVal.getNativeOk();
-        if (nativeOkVal != null) {
-            
-            val returnString = DW.writeToString(write)
-            return returnString.ok()
-        } else {
-            return UnitError().err()
+        try {
+            val returnVal = lib.OptionString_write(handle, write);
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                
+                val returnString = DW.writeToString(write)
+                return returnString.ok()
+            } else {
+                return UnitError().err()
+            }
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
         }
     }
     
@@ -72,11 +76,15 @@ class OptionString internal constructor (
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.OptionString_borrow(handle);
-        
-        val intermediateOption = returnVal.option() ?: return null
-            return PrimitiveArrayTools.getUtf8(intermediateOption)
-                                
+        try {
+            val returnVal = lib.OptionString_borrow(handle);
+            
+            val intermediateOption = returnVal.option() ?: return null
+                return PrimitiveArrayTools.getUtf8(intermediateOption)
+                                    
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

@@ -66,8 +66,12 @@ class FixedDecimal internal constructor (
      */
     override fun multiplyPow10(power: Short): Unit {
         
-        val returnVal = lib.icu4x_FixedDecimal_multiply_pow10_mv1(handle, power);
-        
+        try {
+            val returnVal = lib.icu4x_FixedDecimal_multiply_pow10_mv1(handle, power);
+            
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     /**
@@ -77,14 +81,18 @@ class FixedDecimal internal constructor (
      */
     override fun toString_(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.icu4x_FixedDecimal_to_string_mv1(handle, write);
-        val nativeOkVal = returnVal.getNativeOk();
-        if (nativeOkVal != null) {
-            
-            val returnString = DW.writeToString(write)
-            return returnString.ok()
-        } else {
-            return UnitError().err()
+        try {
+            val returnVal = lib.icu4x_FixedDecimal_to_string_mv1(handle, write);
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                
+                val returnString = DW.writeToString(write)
+                return returnString.ok()
+            } else {
+                return UnitError().err()
+            }
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
         }
     }
 

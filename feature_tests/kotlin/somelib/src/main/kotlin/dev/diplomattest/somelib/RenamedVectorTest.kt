@@ -53,20 +53,32 @@ class RenamedVectorTest internal constructor (
     
     fun len(): ULong {
         
-        val returnVal = lib.namespace_VectorTest_len(handle);
-        return (returnVal.toULong())
+        try {
+            val returnVal = lib.namespace_VectorTest_len(handle);
+            return (returnVal.toULong())
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     internal fun getInternal(idx: ULong): Double? {
         
-        val returnVal = lib.namespace_VectorTest_get(handle, FFISizet(idx));
-        return returnVal.option()
+        try {
+            val returnVal = lib.namespace_VectorTest_get(handle, FFISizet(idx));
+            return returnVal.option()
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun push(value: Double): Unit {
         
-        val returnVal = lib.namespace_VectorTest_push(handle, value);
-        
+        try {
+            val returnVal = lib.namespace_VectorTest_push(handle, value);
+            
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
     operator fun get(index: ULong): Double {

@@ -45,8 +45,8 @@ class Utf16Wrap internal constructor (
         fun fromUtf16(input: String): Utf16Wrap {
             val inputSliceMemory = PrimitiveArrayTools.borrowUtf16(input)
             
-            val returnVal = lib.Utf16Wrap_from_utf16(inputSliceMemory.slice);
             try {
+                val returnVal = lib.Utf16Wrap_from_utf16(inputSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = Utf16Wrap(handle, selfEdges, true)
@@ -59,34 +59,50 @@ class Utf16Wrap internal constructor (
     
     fun getDebugStr(): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.Utf16Wrap_get_debug_str(handle, write);
-        
-        val returnString = DW.writeToString(write)
-        return returnString
+        try {
+            val returnVal = lib.Utf16Wrap_get_debug_str(handle, write);
+            
+            val returnString = DW.writeToString(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun borrowCont(): String {
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.Utf16Wrap_borrow_cont(handle);
-            return PrimitiveArrayTools.getUtf16(returnVal)
+        try {
+            val returnVal = lib.Utf16Wrap_borrow_cont(handle);
+                return PrimitiveArrayTools.getUtf16(returnVal)
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun writeTo(): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.Utf16Wrap_write_to(handle, write);
-        
-        val returnString = DW.writeToString16(write)
-        return returnString
+        try {
+            val returnVal = lib.Utf16Wrap_write_to(handle, write);
+            
+            val returnString = DW.writeToString16(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun writeChars(): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.Utf16Wrap_write_chars(handle, write);
-        
-        val returnString = DW.writeToString16(write)
-        return returnString
+        try {
+            val returnVal = lib.Utf16Wrap_write_chars(handle, write);
+            
+            val returnString = DW.writeToString16(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

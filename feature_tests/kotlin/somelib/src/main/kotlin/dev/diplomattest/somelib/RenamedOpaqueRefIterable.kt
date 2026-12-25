@@ -53,11 +53,15 @@ class RenamedOpaqueRefIterable internal constructor (
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.namespace_OpaqueRefIterable_iter(handle);
-        val selfEdges: List<Any> = listOf()
-        val handle = returnVal 
-        val returnOpaque = RenamedOpaqueRefIterator(handle, selfEdges, aEdges, true)
-        return returnOpaque
+        try {
+            val returnVal = lib.namespace_OpaqueRefIterable_iter(handle);
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal 
+            val returnOpaque = RenamedOpaqueRefIterator(handle, selfEdges, aEdges, true)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

@@ -48,8 +48,8 @@ class Locale internal constructor (
         fun new_(name: String): Locale {
             val nameSliceMemory = PrimitiveArrayTools.borrowUtf8(name)
             
-            val returnVal = lib.icu4x_Locale_new_mv1(nameSliceMemory.slice);
             try {
+                val returnVal = lib.icu4x_Locale_new_mv1(nameSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = Locale(handle, selfEdges, true)

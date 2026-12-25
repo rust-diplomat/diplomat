@@ -108,8 +108,12 @@ class CallbackHolder internal constructor (
     
     fun call(a: Int): Int {
         
-        val returnVal = lib.CallbackHolder_call(handle, a);
-        return (returnVal)
+        try {
+            val returnVal = lib.CallbackHolder_call(handle, a);
+            return (returnVal)
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

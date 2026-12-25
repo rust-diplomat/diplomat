@@ -40,8 +40,12 @@ class OptionOpaqueChar internal constructor (
     
     fun assertChar(ch: Int): Unit {
         
-        val returnVal = lib.OptionOpaqueChar_assert_char(handle, ch);
-        
+        try {
+            val returnVal = lib.OptionOpaqueChar_assert_char(handle, ch);
+            
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }
