@@ -66,7 +66,7 @@ export class OptionInputStruct {
         appendArrayMap
     ) {
 
-        this._writeToArrayBuffer(wasm.memory.buffer, dst, functionCleanupArena, appendArrayMap);
+        this._writeToArrayBuffer(dst, functionCleanupArena, appendArrayMap);
 
         return dst;
     }
@@ -93,14 +93,13 @@ export class OptionInputStruct {
     }
 
     _writeToArrayBuffer(
-        arrayBuffer,
         offset,
         functionCleanupArena,
         appendArrayMap
     ) {
-        diplomatRuntime.writeOptionToArrayBuffer(arrayBuffer, offset + 0, this.#a, 1, 1, (arrayBuffer, offset, jsValue) => diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 0, jsValue, Uint8Array));
-        diplomatRuntime.writeOptionToArrayBuffer(arrayBuffer, offset + 4, this.#b, 4, 4, (arrayBuffer, offset, jsValue) => diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 0, jsValue, Uint32Array));
-        diplomatRuntime.writeOptionToArrayBuffer(arrayBuffer, offset + 12, this.#c, 4, 4, (arrayBuffer, offset, jsValue) => diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 0, new OptionEnum(jsValue).ffiValue, Int32Array));
+        diplomatRuntime.writeOptionToArrayBuffer(wasm, offset + 0, this.#a, 1, 1, (offset, jsValue) => diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 0, jsValue, Uint8Array));
+        diplomatRuntime.writeOptionToArrayBuffer(wasm, offset + 4, this.#b, 4, 4, (offset, jsValue) => diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 0, jsValue, Uint32Array));
+        diplomatRuntime.writeOptionToArrayBuffer(wasm, offset + 12, this.#c, 4, 4, (offset, jsValue) => diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 0, new OptionEnum(jsValue).ffiValue, Int32Array));
     }
 
     // This struct contains borrowed fields, so this takes in a list of

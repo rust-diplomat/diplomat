@@ -55,7 +55,7 @@ export class ScalarPairWithPadding {
         appendArrayMap
     ) {
 
-        this._writeToArrayBuffer(wasm.memory.buffer, dst, functionCleanupArena, appendArrayMap);
+        this._writeToArrayBuffer(dst, functionCleanupArena, appendArrayMap);
 
         return dst;
     }
@@ -82,13 +82,12 @@ export class ScalarPairWithPadding {
     }
 
     _writeToArrayBuffer(
-        arrayBuffer,
         offset,
         functionCleanupArena,
         appendArrayMap
     ) {
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 0, this.#first, Uint8Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 4, this.#second, Uint32Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 0, this.#first, Uint8Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 4, this.#second, Uint32Array);
     }
 
     // This struct contains borrowed fields, so this takes in a list of

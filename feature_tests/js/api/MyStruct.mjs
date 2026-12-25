@@ -119,7 +119,7 @@ export class MyStruct {
         appendArrayMap
     ) {
 
-        this._writeToArrayBuffer(wasm.memory.buffer, dst, functionCleanupArena, appendArrayMap);
+        this._writeToArrayBuffer(dst, functionCleanupArena, appendArrayMap);
 
         return dst;
     }
@@ -146,18 +146,17 @@ export class MyStruct {
     }
 
     _writeToArrayBuffer(
-        arrayBuffer,
         offset,
         functionCleanupArena,
         appendArrayMap
     ) {
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 0, this.#a, Uint8Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 1, this.#b, Uint8Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 2, this.#c, Uint8Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 8, this.#d, BigUint64Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 16, this.#e, Int32Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 20, this.#f, Uint32Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 24, new MyEnum(this.#g).ffiValue, Int32Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 0, this.#a, Uint8Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 1, this.#b, Uint8Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 2, this.#c, Uint8Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 8, this.#d, BigUint64Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 16, this.#e, Int32Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 20, this.#f, Uint32Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 24, new MyEnum(this.#g).ffiValue, Int32Array);
     }
 
     // This struct contains borrowed fields, so this takes in a list of

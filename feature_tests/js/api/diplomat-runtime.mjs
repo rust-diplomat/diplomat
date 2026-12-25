@@ -95,23 +95,23 @@ export function maybePaddingFields(needsPaddingFields, paddingCount) {
 * (which is a `TypedArray` variant like `Uint8Array` or `Int16Array`)
 */
 export function writeToArrayBuffer(arrayBuffer, offset, value, typedArrayKind) {
-    let buffer = new typedArrayKind(arrayBuffer, offset);
+    let buffer = new typedArrayKind(arrayBuffer, offset, 1);
     buffer[0] = value;
 }
 
 /**
-* Take `jsValue` and write it to arrayBuffer at offset `offset` if it is non-null
-* calling `writeToArrayBufferCallback(arrayBuffer, offset, jsValue)` to write to the buffer,
+* Take `jsValue` and write it to `wasm.memory.buffer` at offset `offset` if it is non-null
+* calling `writeToArrayBufferCallback(offset, jsValue)` to write to the buffer,
 * also writing a tag bit.
 *
 * `size` and `align` are the size and alignment of T, not of Option<T>
 */
-export function writeOptionToArrayBuffer(arrayBuffer, offset, jsValue, size, align, writeToArrayBufferCallback) {
+export function writeOptionToArrayBuffer(wasm, offset, jsValue, size, align, writeToArrayBufferCallback) {
     // perform a nullish check, not a null check,
     // we want identical behavior for undefined
     if (jsValue != null) {
-        writeToArrayBufferCallback(arrayBuffer, offset, jsValue);
-        writeToArrayBuffer(arrayBuffer, offset + size, 1, Uint8Array);
+        writeToArrayBufferCallback(offset, jsValue);
+        writeToArrayBuffer(wasm.memory.buffer, offset + size, 1, Uint8Array);
     }
 }
 
@@ -162,36 +162,22 @@ export function optionToArgsForCalling(jsValue, size, align, writeToArrayBufferC
 * return a pointer to wasm memory, allocated in `allocator`, that stores a `jsValue`
 * of that option type (or `null`).
 *
-* Calls writeToArrayBufferCallback(arrayBuffer, offset, jsValue) for non-null jsValues.
+* Calls writeToArrayBufferCallback(offset, jsValue) for non-null jsValues.
 *
 * This array will have size<T>/align<T> elements for the actual T, then one element
 * for the is_ok bool.
 */
 export function optionToBufferForCalling(wasm, jsValue, size, align, allocator, writeToArrayBufferCallback) {
-    let buf = DiplomatBuf.struct(wasm, size + align, align);
+    let buf = allocator.alloc(DiplomatBuf.struct(wasm, size + align, align));
 
-    let buffer;
-    // Add 1 to the size since we're also accounting for the 0 or 1 is_ok field:
-    if (align == 8) {
-        buffer = new BigUint64Array(wasm.memory.buffer, buf.ptr, size / align + 1);
-    } else if (align == 4) {
-        buffer = new Uint32Array(wasm.memory.buffer, buf.ptr, size / align + 1);
-    } else if (align == 2) {
-        buffer = new Uint16Array(wasm.memory.buffer, buf.ptr, size / align + 1);
-    } else {
-        buffer = new Uint8Array(wasm.memory.buffer, buf.ptr, size / align + 1);
-    }
-
-    buffer.fill(0);
+    new Uint8Array(wasm.memory.buffer, buf.ptr, size + align).fill(0);
 
     if (jsValue != null) {
-        // Note that `buffer.buffer` is the underlying ArrayBuffer (`buffer` is just a view),
-        // so we must provide the offset pointer (buf.ptr)
-        writeToArrayBufferCallback(buffer.buffer, buf.ptr, jsValue);
-        buffer[buffer.length - 1] = 1;
+        writeToArrayBufferCallback(buf.ptr, jsValue);
+        writeToArrayBuffer(wasm.memory.buffer, buf.ptr + size, 1, Uint8Array);
     }
 
-    return allocator.alloc(buf).ptr;
+    return buf.ptr;
 }
 
 
@@ -298,24 +284,32 @@ export class DiplomatBuf {
     }
 
     static strs = (wasm, strings, encoding) => {
-        let encodeStr = (encoding === "string16") ? DiplomatBuf.str16 : DiplomatBuf.str8;
-
-        const byteLength = strings.length * 4 * 2;
-
-        const ptr = wasm.diplomat_alloc(byteLength, 4);
-
-        const destination = new Uint32Array(wasm.memory.buffer, ptr, byteLength);
-
+        const encodeStr = (encoding === "string16") ? DiplomatBuf.str16 : DiplomatBuf.str8;
         const stringsAlloc = [];
-
-        for (let i = 0; i < strings.length; i++) {
-            stringsAlloc.push(encodeStr(wasm, strings[i]));
-
-            destination[2 * i] = stringsAlloc[i].ptr;
-            destination[(2 * i) + 1] = stringsAlloc[i].size;
+        let ptr = 0;
+        let byteLength = 0;
+        try {
+            for (let i = 0; i < strings.length; i++) {
+                stringsAlloc.push(encodeStr(wasm, strings[i]));
+            }
+            byteLength = stringsAlloc.length * 4 * 2;
+            ptr = wasm.diplomat_alloc(byteLength, 4);
+            const destination = new Uint32Array(wasm.memory.buffer, ptr, stringsAlloc.length * 2);
+            for (let i = 0; i < stringsAlloc.length; i++) {
+                destination[2 * i] = stringsAlloc[i].ptr;
+                destination[(2 * i) + 1] = stringsAlloc[i].size;
+            }
+        } catch (e) {
+            if (ptr !== 0) {
+                wasm.diplomat_free(ptr, byteLength, 4);
+            }
+            for (let i = 0; i < stringsAlloc.length; i++) {
+                stringsAlloc[i].free();
+            }
+            throw e;
         }
 
-        return new DiplomatBuf(ptr, strings.length, () => {
+        return new DiplomatBuf(ptr, stringsAlloc.length, () => {
             wasm.diplomat_free(ptr, byteLength, 4);
             for (let i = 0; i < stringsAlloc.length; i++) {
                 stringsAlloc[i].free();
