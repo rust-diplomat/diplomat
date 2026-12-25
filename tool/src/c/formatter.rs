@@ -92,7 +92,8 @@ impl<'tcx> CFormatter<'tcx> {
                 match encoding {
                     StringEncoding::UnvalidatedUtf8 => "OptionStringsView".into(),
                     StringEncoding::UnvalidatedUtf16 => "OptionStrings16View".into(),
-                    _ => unimplemented!("Utf8 StringEncoding unsupported")
+                    StringEncoding::Utf8 => "OptionStringsView".into(),
+                    _ => unreachable!("unknown StringEncoding variant"),
                     }
                 ).to_string()
             },
@@ -208,7 +209,8 @@ impl<'tcx> CFormatter<'tcx> {
             PrimitiveType::Int(IntType::U32) => "uint32_t",
             PrimitiveType::Int(IntType::I64) => "int64_t",
             PrimitiveType::Int(IntType::U64) => "uint64_t",
-            PrimitiveType::Int128(_) => panic!("i128 not supported in C"),
+            PrimitiveType::Int128(hir::Int128Type::I128) => "int64_t",
+            PrimitiveType::Int128(hir::Int128Type::U128) => "uint64_t",
             PrimitiveType::IntSize(IntSizeType::Isize) => "intptr_t",
             PrimitiveType::IntSize(IntSizeType::Usize) => "size_t",
             PrimitiveType::Float(FloatType::F32) => "float",
@@ -231,7 +233,8 @@ impl<'tcx> CFormatter<'tcx> {
             PrimitiveType::Int(IntType::U32) => "U32",
             PrimitiveType::Int(IntType::I64) => "I64",
             PrimitiveType::Int(IntType::U64) => "U64",
-            PrimitiveType::Int128(_) => panic!("i128 not supported in C"),
+            PrimitiveType::Int128(hir::Int128Type::I128) => "I64",
+            PrimitiveType::Int128(hir::Int128Type::U128) => "U64",
             PrimitiveType::IntSize(IntSizeType::Isize) => "Isize",
             PrimitiveType::IntSize(IntSizeType::Usize) => "Usize",
             PrimitiveType::Float(FloatType::F32) => "F32",
