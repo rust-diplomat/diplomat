@@ -29,13 +29,17 @@ class BorrowWrapper internal constructor (
         }
     }
 
-    private class BorrowWrapperCleaner(val handle: Pointer, val lib: BorrowWrapperLib) : Runnable {
+    private class BorrowWrapperCleaner(val handle: Pointer, val lib: BorrowWrapperLib, val aEdges: List<Any?>, val bEdges: List<Any?>) : Runnable {
         override fun run() {
-            lib.BorrowWrapper_destroy(handle)
+            try {
+                lib.BorrowWrapper_destroy(handle)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
     private fun registerCleaner() {
-        CLEANER.register(this, BorrowWrapper.BorrowWrapperCleaner(handle, BorrowWrapper.lib));
+        CLEANER.register(this, BorrowWrapper.BorrowWrapperCleaner(handle, BorrowWrapper.lib, aEdges, bEdges));
     }
 
     companion object {

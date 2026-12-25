@@ -2924,7 +2924,15 @@ mod test {
             })
             .expect("Failed to find Parent");
 
-        let gen_with_finalizers = |use_finalizers_not_cleaners| {
+        let (child_id, child_def) = tcx
+            .all_types()
+            .find_map(|(id, def)| match def {
+                TypeDef::Opaque(o) if o.name.as_str() == "Child" => Some((id, o)),
+                _ => None,
+            })
+            .expect("Failed to find Child");
+
+        let gen_opaque_with_finalizers = |id, def, use_finalizers_not_cleaners| {
             let error_store = ErrorStore::default();
             let docs_urls = HashMap::new();
             let docs_generator =
@@ -2943,11 +2951,11 @@ mod test {
                 use_finalizers_not_cleaners,
             };
             let type_name = formatter.fmt_type_name(id);
-            let (_, body) = ty_gen_cx.gen_opaque_def(opaque_def, &type_name);
+            let (_, body) = ty_gen_cx.gen_opaque_def(def, &type_name);
             body
         };
 
-        let cleaner_body = gen_with_finalizers(false);
+        let cleaner_body = gen_opaque_with_finalizers(id, opaque_def, false);
         assert!(
             cleaner_body.contains("java.lang.ref.Reference.reachabilityFence(this)"),
             "missing receiver fence:\n{cleaner_body}"
@@ -2973,11 +2981,25 @@ mod test {
             "missing aEdges fence:\n{cleaner_body}"
         );
 
-        let finalizer_body = gen_with_finalizers(true);
+        let finalizer_body = gen_opaque_with_finalizers(id, opaque_def, true);
         assert!(
             finalizer_body.contains("reachabilityFence(this)")
                 && !finalizer_body.contains("java.lang.ref.Reference.reachabilityFence"),
             "finalizer mode should use helper reachabilityFence:\n{finalizer_body}"
+        );
+
+        let child_cleaner_body = gen_opaque_with_finalizers(child_id, child_def, false);
+        assert!(
+            child_cleaner_body.contains("val aEdges: List<Any?>")
+                && child_cleaner_body.contains("Child.ChildCleaner(handle, Child.lib, aEdges)")
+                && child_cleaner_body.contains("java.lang.ref.Reference.reachabilityFence(this)"),
+            "child cleaner should retain aEdges and fence this:\n{child_cleaner_body}"
+        );
+
+        let child_finalizer_body = gen_opaque_with_finalizers(child_id, child_def, true);
+        assert!(
+            child_finalizer_body.contains("reachabilityFence(this)"),
+            "child finalizer should fence this:\n{child_finalizer_body}"
         );
     }
 }
