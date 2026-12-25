@@ -69,7 +69,7 @@ export class Foo {
         let aEdges = [xSlice];
 
 
-        const result = wasm.Foo_new_opt(diplomatRuntime.optionToBufferForCalling(wasm, x, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [xSlice.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
+        const result = wasm.Foo_new_opt(diplomatRuntime.optionToBufferForCalling(wasm, x, 8, 4, functionCleanupArena, (offset, jsValue) => [xSlice.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(wasm.memory.buffer, offset + 0)]));
 
         try {
             return result === 0 ? null : new Foo(diplomatRuntime.internalConstructor, result, [], aEdges);

@@ -107,7 +107,7 @@ structObj {%- if typescript -%} : {{type_name}}_obj {%- endif -%} {%- if is_out 
         {%- endif -%}
         {%- else %}
 
-        this._writeToArrayBuffer(wasm.memory.buffer, dst, functionCleanupArena, appendArrayMap);
+        this._writeToArrayBuffer(dst, functionCleanupArena, appendArrayMap);
 
         return dst;
         {%- endif %}
@@ -135,7 +135,6 @@ structObj {%- if typescript -%} : {{type_name}}_obj {%- endif -%} {%- if is_out 
     }
 
     _writeToArrayBuffer(
-        arrayBuffer,
         offset,
         functionCleanupArena,
         appendArrayMap

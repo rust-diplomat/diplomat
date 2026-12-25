@@ -32,7 +32,7 @@ pub(super) enum JsToCConversionContext {
     /// Preallocating a slice CleanupArena
     /// Produces a DiplomatBuf (only for Slice types)
     SlicePrealloc,
-    /// Generate a write expression to an ArrayBuffer named `arrayBuffer` at a given offset
+    /// Generate a write expression to `wasm.memory.buffer` at a given offset
     /// The string is an offset variable, the usize is an additional offset integer, this produces something like
     /// `offset + numericOffset`
     WriteToBuffer(&'static str, usize),
@@ -721,10 +721,10 @@ impl<'tcx> ItemGenContext<'_, 'tcx> {
 
                             panic!("Expected an allocator to be specified when generating the definition for an Option<{id}>")
                         }
-                        format!("diplomatRuntime.optionToBufferForCalling(wasm, {js_name}, {size}, {align}, functionCleanupArena, (arrayBuffer, offset, jsValue) => [{inner_conversion}])").into()
+                        format!("diplomatRuntime.optionToBufferForCalling(wasm, {js_name}, {size}, {align}, functionCleanupArena, (offset, jsValue) => [{inner_conversion}])").into()
                     }
                     JsToCConversionContext::WriteToBuffer(offset_var, offset) => {
-                        format!("diplomatRuntime.writeOptionToArrayBuffer(arrayBuffer, {offset_var} + {offset}, {js_name}, {size}, {align}, (arrayBuffer, offset, jsValue) => {inner_conversion})").into()
+                        format!("diplomatRuntime.writeOptionToArrayBuffer(wasm, {offset_var} + {offset}, {js_name}, {size}, {align}, (offset, jsValue) => {inner_conversion})").into()
                     }
                 }
             }
@@ -754,11 +754,11 @@ impl<'tcx> ItemGenContext<'_, 'tcx> {
                         // List mode wants a list of (ptr, len)
                         // NOTE: This is only possible in the old WASM ABI, as _intoFFI requires this splatting:
                         JsToCConversionContext::List => ("...".into(), ".splat()".into()),
-                        // WriteToBuffer needs to write to buffer arrayBuffer
+                        // WriteToBuffer needs to write to wasm.memory.buffer
                         JsToCConversionContext::WriteToBuffer(offset_var, offset) => (
                             "".into(),
                             format!(
-                                ".writePtrLenToArrayBuffer(arrayBuffer, {offset_var} + {offset})"
+                                ".writePtrLenToArrayBuffer(wasm.memory.buffer, {offset_var} + {offset})"
                             )
                             .into(),
                         ),
@@ -841,7 +841,7 @@ impl<'tcx> ItemGenContext<'_, 'tcx> {
                 "{js_call}._intoFFI(diplomatRuntime.FUNCTION_PARAM_ALLOC.alloc({js_type}._sizeBytes), functionCleanupArena, {{{params}}}, false)"
             ).into(),
             JsToCConversionContext::WriteToBuffer(offset_var, offset) => format!(
-                "{js_call}._writeToArrayBuffer(arrayBuffer, {offset_var} + {offset}, {allocator}, {{{params}}})"
+                "{js_call}._writeToArrayBuffer({offset_var} + {offset}, {allocator}, {{{params}}})"
             )
             .into(),
             JsToCConversionContext::SlicePrealloc => {
@@ -850,7 +850,7 @@ impl<'tcx> ItemGenContext<'_, 'tcx> {
         }
     }
 
-    /// For a *single-value* (numeric) js-to-c expression, wrap it in an expression to write it to arrayBuffer *if* the context
+    /// For a *single-value* (numeric) js-to-c expression, wrap it in an expression to write it to wasm.memory.buffer *if* the context
     /// is JsToCConversionContext::WriteToBuffer
     fn maybe_wrap_in_write(
         &self,
@@ -865,7 +865,7 @@ impl<'tcx> ItemGenContext<'_, 'tcx> {
             }
             JsToCConversionContext::WriteToBuffer(offset_var, offset) => {
                 let js_slice_type = self.formatter.fmt_primitive_slice(width);
-                format!("diplomatRuntime.writeToArrayBuffer(arrayBuffer, {offset_var} + {offset}, {js_to_c}, {js_slice_type})").into()
+                format!("diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, {offset_var} + {offset}, {js_to_c}, {js_slice_type})").into()
             }
         }
     }
