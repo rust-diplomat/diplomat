@@ -80,7 +80,8 @@ impl<'tcx> JSFormatter<'tcx> {
             .apply(type_def.name().as_str().into())
     }
 
-    pub fn type_name_error(&self, name: &str) -> Option<String> {
+    /// Report an error if `name` is not a valid JavaScript type name.
+    pub fn report_if_type_name_error(&self, name: &str) -> Option<String> {
         if RESERVED_TYPES.contains(&name) || RESERVED.contains(&name) {
             Some(format!(
                 "{name} is not an allowed type in JS. Please rename."

@@ -118,7 +118,7 @@ pub(crate) fn run<'tcx>(
         let _guard = errors.set_context_ty(type_def.name_with_span().into());
 
         let type_name = formatter.fmt_type_name(id);
-        if let Some(error) = formatter.type_name_error(&type_name) {
+        if let Some(error) = formatter.report_if_type_name_error(&type_name) {
             errors.push_error(error);
         }
 
