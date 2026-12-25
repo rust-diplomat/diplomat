@@ -2,6 +2,7 @@
 // #![deny(non_exhaustive_omitted_patterns)] // diplomat_core uses non_exhaustive a lot; we should never miss its patterns
 
 pub mod config;
+pub mod versioned_env;
 // Custom askama filters
 pub(crate) mod filters;
 
@@ -31,6 +32,8 @@ use std::path::Path;
 
 pub use hir::DocsUrlGenerator;
 
+use crate::versioned_env::{DIPLOMAT_VERSION, VersionedEnv};
+
 pub fn get_supported(target_language: &str) -> hir::BackendAttrSupport {
     match target_language {
         "c" => c::attr_support(),
@@ -44,6 +47,52 @@ pub fn get_supported(target_language: &str) -> hir::BackendAttrSupport {
         "rust" => rust::attr_support(),
         o => panic!("Unknown target: {}", o),
     }
+}
+
+pub fn gen_env(entry : &Path, config : config::SharedConfig, out : &Path, pretty : bool) -> std::io::Result<()> {
+    if !entry.exists() {
+        eprintln!(
+            "{}{}\n{}",
+            "Error: ".red().bold(),
+            if entry.file_name().map(|e| e == "lib.rs").unwrap_or_default() {
+                "Could not find the lib.rs file to process."
+            } else {
+                "The entry file does not exist."
+            },
+            format!("{}", std::env::current_dir().unwrap().join(entry).display()).red()
+        );
+        std::process::exit(1);
+    }
+
+    let module = syn_inline_mod::parse_and_inline_modules(entry);
+
+    // Canonicalize all import paths so that anyone attempting to import this file has the exact location.
+    let entry_parent = std::fs::canonicalize(entry.parent().unwrap())?;
+    
+    let manifest_path = std::fs::canonicalize(config
+        .manifest_dir
+        .as_ref()
+        .map(std::path::Path::new)
+        .unwrap_or(
+            entry_parent
+                .parent()
+                .expect("Could not get parent folder of entry file."),
+        ))?;
+
+    let cache = Some(&RefCell::new(HashMap::new()));
+
+    // FIXME: Include info, better error messages
+    let file = diplomat_core::ast::File::from_syn(&module, Some(ModuleIncludeInfo::new(&manifest_path, cache)), &diplomat_core::ast::SpanLocation::FilePath(entry_parent.to_string_lossy().into()));
+
+    let out_env = VersionedEnv::new(file.all_types());
+    let out_types = if pretty {
+        ron::ser::to_string_pretty(&out_env, ron::ser::PrettyConfig::default()).expect("Could not serialize")
+    } else {
+        ron::to_string(&out_env).expect("Could not serialize")
+    };
+
+    std::fs::write(out, out_types)?;
+    Ok(())
 }
 
 pub fn gen(
@@ -111,6 +160,23 @@ pub fn gen(
 
     let config = config.get_overridden(target_language);
 
+    let import_map = config.shared_config.import_map.iter().map(|(crate_name, path)| {
+        let import_entry = std::path::Path::new(path);
+        if !import_entry.exists() {
+            panic!("Could not find import env file: {import_entry:?}");
+        }
+
+        let read = std::fs::read_to_string(path).expect(&format!("Could not read import crate: {import_entry:?}"));
+        
+        let env : VersionedEnv = ron::from_str(&read).expect("Could not parse Env");
+        if *env.version() != DIPLOMAT_VERSION {
+            eprintln!("Version mismatch on import. Expected {DIPLOMAT_VERSION:?}, got {:?}", env.version());
+            std::process::exit(1);
+        }
+
+        (crate_name.clone(), env.env)
+    }).collect();
+
     let lowering_config = config.shared_config.lowering_config();
 
     attr_validator.features_enabled = config.shared_config.features_enabled.clone();
@@ -133,6 +199,7 @@ pub fn gen(
         &module,
         lowering_config,
         attr_validator,
+        import_map,
         Some(ModuleIncludeInfo::new(manifest_path, cache)),
         &diplomat_core::ast::SpanLocation::FilePath(entry.to_string_lossy().into()),
     )
