@@ -298,24 +298,32 @@ export class DiplomatBuf {
     }
 
     static strs = (wasm, strings, encoding) => {
-        let encodeStr = (encoding === "string16") ? DiplomatBuf.str16 : DiplomatBuf.str8;
-
-        const byteLength = strings.length * 4 * 2;
-
-        const ptr = wasm.diplomat_alloc(byteLength, 4);
-
-        const destination = new Uint32Array(wasm.memory.buffer, ptr, byteLength);
-
+        const encodeStr = (encoding === "string16") ? DiplomatBuf.str16 : DiplomatBuf.str8;
         const stringsAlloc = [];
-
-        for (let i = 0; i < strings.length; i++) {
-            stringsAlloc.push(encodeStr(wasm, strings[i]));
-
-            destination[2 * i] = stringsAlloc[i].ptr;
-            destination[(2 * i) + 1] = stringsAlloc[i].size;
+        let ptr = 0;
+        let byteLength = 0;
+        try {
+            for (let i = 0; i < strings.length; i++) {
+                stringsAlloc.push(encodeStr(wasm, strings[i]));
+            }
+            byteLength = stringsAlloc.length * 4 * 2;
+            ptr = wasm.diplomat_alloc(byteLength, 4);
+            const destination = new Uint32Array(wasm.memory.buffer, ptr, stringsAlloc.length * 2);
+            for (let i = 0; i < stringsAlloc.length; i++) {
+                destination[2 * i] = stringsAlloc[i].ptr;
+                destination[(2 * i) + 1] = stringsAlloc[i].size;
+            }
+        } catch (e) {
+            if (ptr !== 0) {
+                wasm.diplomat_free(ptr, byteLength, 4);
+            }
+            for (let i = 0; i < stringsAlloc.length; i++) {
+                stringsAlloc[i].free();
+            }
+            throw e;
         }
 
-        return new DiplomatBuf(ptr, strings.length, () => {
+        return new DiplomatBuf(ptr, stringsAlloc.length, () => {
             wasm.diplomat_free(ptr, byteLength, 4);
             for (let i = 0; i < stringsAlloc.length; i++) {
                 stringsAlloc[i].free();
