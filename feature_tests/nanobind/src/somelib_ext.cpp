@@ -189,7 +189,7 @@ void set_ffi_error(PyObject* exception, const char* msg) {
 }
 
 void diplomat_cleanup() {
-    Py_XDECREF(last_ffi_error);
+    Py_CLEAR(last_ffi_error);
 }
 
 NB_MODULE(somelib, mod)
@@ -212,9 +212,9 @@ NB_MODULE(somelib, mod)
         return nb::handle(last_ffi_error);
     });
 
-    if (Py_AtExit(diplomat_cleanup) != 0) {
-        fprintf(stderr, "Could not clean up Diplomat module.");
-    }
+    // Registered with Python's atexit instead of Py_AtExit, since Py_AtExit functions run after the
+    // interpreter is finalized, when releasing a Python object crashes.
+    nb::module_::import_("atexit").attr("register")(nb::cpp_function(diplomat_cleanup));
 
     nb::class_<std::monostate>(mod, "monostate")
         .def("__repr__", [](const std::monostate &)
