@@ -12,6 +12,25 @@ import java.util.Collections
 // We spawn a cleaner for the library which is responsible for cleaning opaque types.
 {%- if !use_finalizers_not_cleaners %}
 val CLEANER = java.lang.ref.Cleaner.create()
+{%- else %}
+private val REACHABILITY_FENCE_METHOD: java.lang.reflect.Method? = try {
+    java.lang.ref.Reference::class.java.getMethod("reachabilityFence", Any::class.java)
+} catch (_: Throwable) {
+    null
+}
+
+@Volatile
+private var reachabilityFenceSink: Any? = null
+
+internal fun reachabilityFence(ref: Any?) {
+    val method = REACHABILITY_FENCE_METHOD
+    if (method != null) {
+        method.invoke(null, ref)
+    } else {
+        reachabilityFenceSink = ref
+        reachabilityFenceSink = null
+    }
+}
 {%- endif %}
 
 interface DiplomatWriteLib: Library {

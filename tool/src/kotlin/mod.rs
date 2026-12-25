@@ -1041,6 +1041,14 @@ returnVal.option() ?: return null
         .into()
     }
 
+    fn reachability_fence_call(&self, expr: &str) -> String {
+        if self.use_finalizers_not_cleaners {
+            format!("reachabilityFence({expr})")
+        } else {
+            format!("java.lang.ref.Reference.reachabilityFence({expr})")
+        }
+    }
+
     fn gen_method(
         &mut self,
         special_methods: &mut SpecialMethods,
@@ -1062,6 +1070,7 @@ returnVal.option() ?: return null
         let mut param_conversions = Vec::with_capacity(method.params.len());
         let mut slice_conversions = Vec::with_capacity(method.params.len());
         let mut cleanups = Vec::with_capacity(method.params.len());
+        let mut reachability_fences = Vec::new();
 
         let mut needs_temporary = false;
         match self_type {
@@ -1069,6 +1078,7 @@ returnVal.option() ?: return null
                 let param_type = "Pointer".into();
                 let param_name: Cow<'_, str> = "handle".into();
                 visitor.visit_param(&st.clone().into(), "this");
+                reachability_fences.push(self.reachability_fence_call("this"));
 
                 param_types_ffi.push(param_type);
                 param_conversions.push(param_name.clone());
@@ -1076,6 +1086,7 @@ returnVal.option() ?: return null
             Some(st @ SelfType::Struct(s)) => {
                 let param_type = format!("{}Native", self.formatter.fmt_type_name(s.id())).into();
                 let param_borrow_kind = visitor.visit_param(&st.clone().into(), "this");
+                reachability_fences.push(self.reachability_fence_call("this"));
                 let struct_borrow_info =
                     if let ParamBorrowInfo::Struct(param_info) = param_borrow_kind {
                         Some(StructBorrowContext {
@@ -1120,9 +1131,9 @@ returnVal.option() ?: return null
                         ParamBorrowInfo::Struct(_) => None,
                         ParamBorrowInfo::TemporarySlice => {
                             if let Some(MaybeStatic::NonStatic(_)) = slice.lifetime() {
-                                // The GC should handle this, but explicit closing helps
-                                // This also ensures that fooSliceMemory is not prematurely cleaned up
-                                // (though the JVM never cleans up things before their stack frame is over)
+                                // The GC should handle this, but explicit closing helps.
+                                // `finally` wraps both the native call and return conversion so
+                                // `fooSliceMemory` stays alive for the duration of the call.
                                 let maybe_null = if is_option { "?" } else { "" };
                                 cleanups.push(
                                     format!("{param_name}SliceMemory{maybe_null}.close()").into(),
@@ -1258,6 +1269,9 @@ returnVal.option() ?: return null
                         return_modification,
                     })
                 }
+                Type::Opaque(_) | Type::Struct(_) => {
+                    reachability_fences.push(self.reachability_fence_call(&param_name));
+                }
                 _ => (),
             }
             let param_type_ffi = self.gen_type_name_ffi(&param.ty, additional_name.clone());
@@ -1305,6 +1319,23 @@ returnVal.option() ?: return null
         let return_ty = self.gen_return_type_name(&method.output);
 
         let method_lifetimes_map = visitor.borrow_map();
+        if needs_temporary {
+            reachability_fences.push(self.reachability_fence_call("temporaryEdgeArena"));
+        }
+        for lt in method.lifetime_env.all_lifetimes() {
+            if let Some(lifetime_info) = method_lifetimes_map.get(&lt) {
+                if lifetime_info.incoming_edges.iter().any(|e| {
+                    matches!(
+                        e.kind,
+                        LifetimeEdgeKind::SliceParam | LifetimeEdgeKind::StructLifetime(..)
+                    )
+                }) {
+                    let lt_name = method.lifetime_env.fmt_lifetime(lt);
+                    reachability_fences
+                        .push(self.reachability_fence_call(&format!("{lt_name}Edges")));
+                }
+            }
+        }
         let return_expression = self
             .gen_return_conversion(method, &method_lifetimes_map)
             .into();
@@ -1388,6 +1419,7 @@ returnVal.option() ?: return null
             write_return,
             slice_conversions,
             cleanups: &cleanups,
+            reachability_fences: &reachability_fences,
             docs: self.formatter.fmt_docs(&method.docs, &method.attrs),
             add_override_specifier_for_opaque_self_methods,
             lifetimes: &method.lifetime_env,
@@ -2230,6 +2262,7 @@ struct MethodTpl<'a> {
     param_conversions: Vec<Cow<'a, str>>,
     return_expression: Cow<'a, str>,
     cleanups: &'a [Cow<'a, str>],
+    reachability_fences: &'a [String],
     write_return: bool,
     /// A list of slice parameter names and their fooSliceMemory initializers
     slice_conversions: Vec<(Cow<'a, str>, Cow<'a, str>)>,
@@ -2843,6 +2876,108 @@ mod test {
         assert!(
             errors[1].contains("must have the `error` attribute"),
             "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn test_reachability_fences() {
+        let tk_stream = quote! {
+            #[diplomat::bridge]
+            mod ffi {
+                use diplomat_runtime::DiplomatSlice;
+
+                #[diplomat::opaque]
+                struct Child<'a>(&'a [u8]);
+
+                #[diplomat::opaque]
+                struct Parent;
+
+                struct SliceHolder<'a> {
+                    text: DiplomatSlice<'a, u8>,
+                }
+
+                impl Parent {
+                    pub fn with_self(&self) -> i32 {
+                        0
+                    }
+
+                    pub fn with_params(p: &Parent, opt: Option<&Parent>, h: SliceHolder) -> i32 {
+                        0
+                    }
+
+                    pub fn borrow_slice<'a>(&self, data: &'a [u8]) -> &'a [u8] {
+                        data
+                    }
+
+                    pub fn borrow_child<'a>(&self, data: &'a [u8]) -> Box<Child<'a>> {
+                        Box::new(Child(data))
+                    }
+                }
+            }
+        };
+        let tcx = new_tcx(tk_stream);
+        let (id, opaque_def) = tcx
+            .all_types()
+            .find_map(|(id, def)| match def {
+                TypeDef::Opaque(o) if o.name.as_str() == "Parent" => Some((id, o)),
+                _ => None,
+            })
+            .expect("Failed to find Parent");
+
+        let gen_with_finalizers = |use_finalizers_not_cleaners| {
+            let error_store = ErrorStore::default();
+            let docs_urls = HashMap::new();
+            let docs_generator =
+                diplomat_core::hir::DocsUrlGenerator::with_base_urls(None, docs_urls);
+            let formatter = KotlinFormatter::new(&tcx, None, &docs_generator);
+            let mut callback_params = Vec::new();
+            let mut ty_gen_cx = ItemGenContext {
+                tcx: &tcx,
+                formatter: &formatter,
+                result_types: RefCell::new(BTreeSet::new()),
+                errors: &error_store,
+                callback_params: &mut callback_params,
+                lib_name: "somelib",
+                dylib_name: "somelib",
+                domain: "dev.diplomattest",
+                use_finalizers_not_cleaners,
+            };
+            let type_name = formatter.fmt_type_name(id);
+            let (_, body) = ty_gen_cx.gen_opaque_def(opaque_def, &type_name);
+            body
+        };
+
+        let cleaner_body = gen_with_finalizers(false);
+        assert!(
+            cleaner_body.contains("java.lang.ref.Reference.reachabilityFence(this)"),
+            "missing receiver fence:\n{cleaner_body}"
+        );
+        assert!(
+            cleaner_body.contains("java.lang.ref.Reference.reachabilityFence(p)"),
+            "missing opaque param fence:\n{cleaner_body}"
+        );
+        assert!(
+            cleaner_body.contains("java.lang.ref.Reference.reachabilityFence(opt)"),
+            "missing optional opaque param fence:\n{cleaner_body}"
+        );
+        assert!(
+            cleaner_body.contains("java.lang.ref.Reference.reachabilityFence(h)"),
+            "missing struct param fence:\n{cleaner_body}"
+        );
+        assert!(
+            cleaner_body.contains("java.lang.ref.Reference.reachabilityFence(temporaryEdgeArena)"),
+            "missing temporaryEdgeArena fence:\n{cleaner_body}"
+        );
+        assert!(
+            cleaner_body.contains("java.lang.ref.Reference.reachabilityFence(aEdges)"),
+            "missing aEdges fence:\n{cleaner_body}"
+        );
+
+        let finalizer_body = gen_with_finalizers(true);
+        assert!(
+            finalizer_body.contains("reachabilityFence(this)")
+                && !finalizer_body.contains("java.lang.ref.Reference.reachabilityFence"),
+            "finalizer mode should use helper reachabilityFence:\n{finalizer_body}"
         );
     }
 }
