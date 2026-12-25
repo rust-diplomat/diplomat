@@ -26,13 +26,17 @@ class OpaqueThinIter internal constructor (
         }
     }
 
-    private class OpaqueThinIterCleaner(val handle: Pointer, val lib: OpaqueThinIterLib) : Runnable {
+    private class OpaqueThinIterCleaner(val handle: Pointer, val lib: OpaqueThinIterLib, val aEdges: List<Any?>) : Runnable {
         override fun run() {
-            lib.OpaqueThinIter_destroy(handle)
+            try {
+                lib.OpaqueThinIter_destroy(handle)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
     private fun registerCleaner() {
-        CLEANER.register(this, OpaqueThinIter.OpaqueThinIterCleaner(handle, OpaqueThinIter.lib));
+        CLEANER.register(this, OpaqueThinIter.OpaqueThinIterCleaner(handle, OpaqueThinIter.lib, aEdges));
     }
 
     companion object {
@@ -44,11 +48,15 @@ class OpaqueThinIter internal constructor (
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.OpaqueThinIter_next(handle);
-        val selfEdges: List<Any> = listOf(this)
-        val handle = returnVal ?: return null
-        val returnOpaque = OpaqueThin(handle, selfEdges, false)
-        return returnOpaque
+        try {
+            val returnVal = lib.OpaqueThinIter_next(handle);
+            val selfEdges: List<Any> = listOf(this)
+            val handle = returnVal ?: return null
+            val returnOpaque = OpaqueThin(handle, selfEdges, false)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
     var iterVal = nextInternal()

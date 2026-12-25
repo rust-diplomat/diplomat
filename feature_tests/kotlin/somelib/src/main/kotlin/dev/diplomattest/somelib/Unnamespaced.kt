@@ -51,8 +51,13 @@ class Unnamespaced internal constructor (
     
     fun useNamespaced(n: AttrOpaque1Renamed): Unit {
         
-        val returnVal = lib.namespace_Unnamespaced_use_namespaced(handle, n.handle);
-        
+        try {
+            val returnVal = lib.namespace_Unnamespaced_use_namespaced(handle, n.handle);
+            
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+            java.lang.ref.Reference.reachabilityFence(n)
+        }
     }
 
 }

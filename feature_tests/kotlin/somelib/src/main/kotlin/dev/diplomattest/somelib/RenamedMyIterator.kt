@@ -26,13 +26,17 @@ class RenamedMyIterator internal constructor (
         }
     }
 
-    private class RenamedMyIteratorCleaner(val handle: Pointer, val lib: RenamedMyIteratorLib) : Runnable {
+    private class RenamedMyIteratorCleaner(val handle: Pointer, val lib: RenamedMyIteratorLib, val aEdges: List<Any?>) : Runnable {
         override fun run() {
-            lib.namespace_MyIterator_destroy(handle)
+            try {
+                lib.namespace_MyIterator_destroy(handle)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
     private fun registerCleaner() {
-        CLEANER.register(this, RenamedMyIterator.RenamedMyIteratorCleaner(handle, RenamedMyIterator.lib));
+        CLEANER.register(this, RenamedMyIterator.RenamedMyIteratorCleaner(handle, RenamedMyIterator.lib, aEdges));
     }
 
     companion object {
@@ -42,8 +46,12 @@ class RenamedMyIterator internal constructor (
     
     internal fun nextInternal(): UByte? {
         
-        val returnVal = lib.namespace_MyIterator_next(handle);
-        return returnVal.option()?.toUByte()
+        try {
+            val returnVal = lib.namespace_MyIterator_next(handle);
+            return returnVal.option()?.toUByte()
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
     var iterVal = nextInternal()

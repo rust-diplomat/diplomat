@@ -27,20 +27,29 @@
     val {{kt_param_name}}SliceMemory = {{slice_conv}}
     {%- endfor %}
     {% if write_return %}val write = DW.lib.diplomat_buffer_write_create(0){% endif %}
+    {%- if cleanups.is_empty() && reachability_fences.is_empty() %}
     val returnVal = lib.{{ native_method_name -}}(
         {%- for param in param_conversions %}
         {%- if loop.first %}{% else %}, {% endif -%}
         {{ param }}
         {%- endfor -%}
     );
-    {%- if cleanups.is_empty() %}
     {{return_expression|indent(4)}}
     {%- else %}
     try {
+        val returnVal = lib.{{ native_method_name -}}(
+            {%- for param in param_conversions %}
+            {%- if loop.first %}{% else %}, {% endif -%}
+            {{ param }}
+            {%- endfor -%}
+        );
         {{return_expression|indent(8)}}
     } finally {
         {%- for cleanup in cleanups %}
         {{cleanup|indent(8)}}
+        {%- endfor %}
+        {%- for fence in reachability_fences %}
+        {{fence|indent(8)}}
         {%- endfor %}
     }
     {%- endif %}

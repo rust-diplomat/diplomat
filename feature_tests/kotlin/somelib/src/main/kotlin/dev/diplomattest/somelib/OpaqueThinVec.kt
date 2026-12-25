@@ -47,8 +47,8 @@ class OpaqueThinVec internal constructor (
             val bSliceMemory = PrimitiveArrayTools.borrow(b)
             val cSliceMemory = PrimitiveArrayTools.borrowUtf8(c)
             
-            val returnVal = lib.OpaqueThinVec_create(aSliceMemory.slice, bSliceMemory.slice, cSliceMemory.slice);
             try {
+                val returnVal = lib.OpaqueThinVec_create(aSliceMemory.slice, bSliceMemory.slice, cSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = OpaqueThinVec(handle, selfEdges, true)
@@ -65,39 +65,55 @@ class OpaqueThinVec internal constructor (
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.OpaqueThinVec_iter(handle);
-        val selfEdges: List<Any> = listOf()
-        val handle = returnVal 
-        val returnOpaque = OpaqueThinIter(handle, selfEdges, aEdges, true)
-        return returnOpaque
+        try {
+            val returnVal = lib.OpaqueThinVec_iter(handle);
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal 
+            val returnOpaque = OpaqueThinIter(handle, selfEdges, aEdges, true)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun len(): ULong {
         
-        val returnVal = lib.OpaqueThinVec_len(handle);
-        return (returnVal.toULong())
+        try {
+            val returnVal = lib.OpaqueThinVec_len(handle);
+            return (returnVal.toULong())
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     internal fun getInternal(idx: ULong): OpaqueThin? {
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.OpaqueThinVec_get(handle, FFISizet(idx));
-        val selfEdges: List<Any> = listOf(this)
-        val handle = returnVal ?: return null
-        val returnOpaque = OpaqueThin(handle, selfEdges, false)
-        return returnOpaque
+        try {
+            val returnVal = lib.OpaqueThinVec_get(handle, FFISizet(idx));
+            val selfEdges: List<Any> = listOf(this)
+            val handle = returnVal ?: return null
+            val returnOpaque = OpaqueThin(handle, selfEdges, false)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun first(): OpaqueThin? {
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.OpaqueThinVec_first(handle);
-        val selfEdges: List<Any> = listOf(this)
-        val handle = returnVal ?: return null
-        val returnOpaque = OpaqueThin(handle, selfEdges, false)
-        return returnOpaque
+        try {
+            val returnVal = lib.OpaqueThinVec_first(handle);
+            val selfEdges: List<Any> = listOf(this)
+            val handle = returnVal ?: return null
+            val returnOpaque = OpaqueThin(handle, selfEdges, false)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
     operator fun get(index: ULong): OpaqueThin? {

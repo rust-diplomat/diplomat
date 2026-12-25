@@ -35,13 +35,17 @@ class One internal constructor (
         }
     }
 
-    private class OneCleaner(val handle: Pointer, val lib: OneLib) : Runnable {
+    private class OneCleaner(val handle: Pointer, val lib: OneLib, val aEdges: List<Any?>) : Runnable {
         override fun run() {
-            lib.One_destroy(handle)
+            try {
+                lib.One_destroy(handle)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
     private fun registerCleaner() {
-        CLEANER.register(this, One.OneCleaner(handle, One.lib));
+        CLEANER.register(this, One.OneCleaner(handle, One.lib, aEdges));
     }
 
     companion object {
@@ -53,11 +57,16 @@ class One internal constructor (
             // This lifetime edge depends on lifetimes: 'a, 'b, 'c, 'd, 'e
             val aEdges: MutableList<Any> = mutableListOf(hold);
             
-            val returnVal = lib.One_transitivity(hold.handle, nohold.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = One(handle, selfEdges, aEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.One_transitivity(hold.handle, nohold.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = One(handle, selfEdges, aEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(hold)
+                java.lang.ref.Reference.reachabilityFence(nohold)
+            }
         }
         @JvmStatic
         
@@ -65,11 +74,16 @@ class One internal constructor (
             // This lifetime edge depends on lifetimes: 'a, 'b, 'c
             val aEdges: MutableList<Any> = mutableListOf(hold);
             
-            val returnVal = lib.One_cycle(hold.handle, nohold.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = One(handle, selfEdges, aEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.One_cycle(hold.handle, nohold.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = One(handle, selfEdges, aEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(hold)
+                java.lang.ref.Reference.reachabilityFence(nohold)
+            }
         }
         @JvmStatic
         
@@ -77,11 +91,19 @@ class One internal constructor (
             // This lifetime edge depends on lifetimes: 'a, 'b, 'c, 'd
             val aEdges: MutableList<Any> = mutableListOf(a, b, c, d);
             
-            val returnVal = lib.One_many_dependents(a.handle, b.handle, c.handle, d.handle, nohold.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = One(handle, selfEdges, aEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.One_many_dependents(a.handle, b.handle, c.handle, d.handle, nohold.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = One(handle, selfEdges, aEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(a)
+                java.lang.ref.Reference.reachabilityFence(b)
+                java.lang.ref.Reference.reachabilityFence(c)
+                java.lang.ref.Reference.reachabilityFence(d)
+                java.lang.ref.Reference.reachabilityFence(nohold)
+            }
         }
         @JvmStatic
         
@@ -89,11 +111,16 @@ class One internal constructor (
             // This lifetime edge depends on lifetimes: 'long
             val longEdges: MutableList<Any> = mutableListOf(hold);
             
-            val returnVal = lib.One_return_outlives_param(hold.handle, nohold.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = One(handle, selfEdges, longEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.One_return_outlives_param(hold.handle, nohold.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = One(handle, selfEdges, longEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(hold)
+                java.lang.ref.Reference.reachabilityFence(nohold)
+            }
         }
         @JvmStatic
         
@@ -101,11 +128,18 @@ class One internal constructor (
             // This lifetime edge depends on lifetimes: 'top, 'left, 'right, 'bottom
             val topEdges: MutableList<Any> = mutableListOf(top, left, right, bottom);
             
-            val returnVal = lib.One_diamond_top(top.handle, left.handle, right.handle, bottom.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = One(handle, selfEdges, topEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.One_diamond_top(top.handle, left.handle, right.handle, bottom.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = One(handle, selfEdges, topEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(top)
+                java.lang.ref.Reference.reachabilityFence(left)
+                java.lang.ref.Reference.reachabilityFence(right)
+                java.lang.ref.Reference.reachabilityFence(bottom)
+            }
         }
         @JvmStatic
         
@@ -113,11 +147,18 @@ class One internal constructor (
             // This lifetime edge depends on lifetimes: 'left, 'bottom
             val leftEdges: MutableList<Any> = mutableListOf(left, bottom);
             
-            val returnVal = lib.One_diamond_left(top.handle, left.handle, right.handle, bottom.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = One(handle, selfEdges, leftEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.One_diamond_left(top.handle, left.handle, right.handle, bottom.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = One(handle, selfEdges, leftEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(top)
+                java.lang.ref.Reference.reachabilityFence(left)
+                java.lang.ref.Reference.reachabilityFence(right)
+                java.lang.ref.Reference.reachabilityFence(bottom)
+            }
         }
         @JvmStatic
         
@@ -125,11 +166,18 @@ class One internal constructor (
             // This lifetime edge depends on lifetimes: 'right, 'bottom
             val rightEdges: MutableList<Any> = mutableListOf(right, bottom);
             
-            val returnVal = lib.One_diamond_right(top.handle, left.handle, right.handle, bottom.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = One(handle, selfEdges, rightEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.One_diamond_right(top.handle, left.handle, right.handle, bottom.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = One(handle, selfEdges, rightEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(top)
+                java.lang.ref.Reference.reachabilityFence(left)
+                java.lang.ref.Reference.reachabilityFence(right)
+                java.lang.ref.Reference.reachabilityFence(bottom)
+            }
         }
         @JvmStatic
         
@@ -137,11 +185,18 @@ class One internal constructor (
             // This lifetime edge depends on lifetimes: 'bottom
             val bottomEdges: MutableList<Any> = mutableListOf(bottom);
             
-            val returnVal = lib.One_diamond_bottom(top.handle, left.handle, right.handle, bottom.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = One(handle, selfEdges, bottomEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.One_diamond_bottom(top.handle, left.handle, right.handle, bottom.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = One(handle, selfEdges, bottomEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(top)
+                java.lang.ref.Reference.reachabilityFence(left)
+                java.lang.ref.Reference.reachabilityFence(right)
+                java.lang.ref.Reference.reachabilityFence(bottom)
+            }
         }
         @JvmStatic
         
@@ -149,11 +204,19 @@ class One internal constructor (
             // This lifetime edge depends on lifetimes: 'a, 'b, 'c, 'd
             val aEdges: MutableList<Any> = mutableListOf(a, b, c, d);
             
-            val returnVal = lib.One_diamond_and_nested_types(a.handle, b.handle, c.handle, d.handle, nohold.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = One(handle, selfEdges, aEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.One_diamond_and_nested_types(a.handle, b.handle, c.handle, d.handle, nohold.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = One(handle, selfEdges, aEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(a)
+                java.lang.ref.Reference.reachabilityFence(b)
+                java.lang.ref.Reference.reachabilityFence(c)
+                java.lang.ref.Reference.reachabilityFence(d)
+                java.lang.ref.Reference.reachabilityFence(nohold)
+            }
         }
         @JvmStatic
         
@@ -161,11 +224,17 @@ class One internal constructor (
             // This lifetime edge depends on lifetimes: 'a, 'b, 'c, 'd, 'x
             val aEdges: MutableList<Any> = mutableListOf(explicitHold, implicitHold);
             
-            val returnVal = lib.One_implicit_bounds(explicitHold.handle, implicitHold.handle, nohold.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = One(handle, selfEdges, aEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.One_implicit_bounds(explicitHold.handle, implicitHold.handle, nohold.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = One(handle, selfEdges, aEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(explicitHold)
+                java.lang.ref.Reference.reachabilityFence(implicitHold)
+                java.lang.ref.Reference.reachabilityFence(nohold)
+            }
         }
         @JvmStatic
         
@@ -173,11 +242,18 @@ class One internal constructor (
             // This lifetime edge depends on lifetimes: 'a, 'b, 'c, 'd
             val aEdges: MutableList<Any> = mutableListOf(explicit, implicit1, implicit2);
             
-            val returnVal = lib.One_implicit_bounds_deep(explicit.handle, implicit1.handle, implicit2.handle, nohold.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = One(handle, selfEdges, aEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.One_implicit_bounds_deep(explicit.handle, implicit1.handle, implicit2.handle, nohold.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = One(handle, selfEdges, aEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(explicit)
+                java.lang.ref.Reference.reachabilityFence(implicit1)
+                java.lang.ref.Reference.reachabilityFence(implicit2)
+                java.lang.ref.Reference.reachabilityFence(nohold)
+            }
         }
     }
 

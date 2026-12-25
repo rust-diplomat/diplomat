@@ -26,13 +26,17 @@ class Bar internal constructor (
         }
     }
 
-    private class BarCleaner(val handle: Pointer, val lib: BarLib) : Runnable {
+    private class BarCleaner(val handle: Pointer, val lib: BarLib, val bEdges: List<Any?>, val aEdges: List<Any?>) : Runnable {
         override fun run() {
-            lib.Bar_destroy(handle)
+            try {
+                lib.Bar_destroy(handle)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
     private fun registerCleaner() {
-        CLEANER.register(this, Bar.BarCleaner(handle, Bar.lib));
+        CLEANER.register(this, Bar.BarCleaner(handle, Bar.lib, bEdges, aEdges));
     }
 
     companion object {
@@ -46,11 +50,15 @@ class Bar internal constructor (
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.Bar_foo(handle);
-        val selfEdges: List<Any> = listOf(this)
-        val handle = returnVal 
-        val returnOpaque = Foo(handle, selfEdges, aEdges, false)
-        return returnOpaque
+        try {
+            val returnVal = lib.Bar_foo(handle);
+            val selfEdges: List<Any> = listOf(this)
+            val handle = returnVal 
+            val returnOpaque = Foo(handle, selfEdges, aEdges, false)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

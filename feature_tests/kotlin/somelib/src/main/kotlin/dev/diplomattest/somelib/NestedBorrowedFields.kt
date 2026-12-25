@@ -94,9 +94,17 @@ class NestedBorrowedFields (var fields: BorrowedFields, var bounds: BorrowedFiel
             val utf8StrYSliceMemory = PrimitiveArrayTools.borrowUtf8(utf8StrY).into(listOf(yEdges))
             val utf8StrZSliceMemory = PrimitiveArrayTools.borrowUtf8(utf8StrZ).into(listOf(zEdges))
             
-            val returnVal = lib.NestedBorrowedFields_from_bar_and_foo_and_strings(bar.handle, foo.handle, dstr16XSliceMemory.slice, dstr16ZSliceMemory.slice, utf8StrYSliceMemory.slice, utf8StrZSliceMemory.slice);
-            val returnStruct = NestedBorrowedFields.fromNative(returnVal, xEdges, yEdges, zEdges)
-            return returnStruct
+            try {
+                val returnVal = lib.NestedBorrowedFields_from_bar_and_foo_and_strings(bar.handle, foo.handle, dstr16XSliceMemory.slice, dstr16ZSliceMemory.slice, utf8StrYSliceMemory.slice, utf8StrZSliceMemory.slice);
+                val returnStruct = NestedBorrowedFields.fromNative(returnVal, xEdges, yEdges, zEdges)
+                return returnStruct
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(bar)
+                java.lang.ref.Reference.reachabilityFence(foo)
+                java.lang.ref.Reference.reachabilityFence(xEdges)
+                java.lang.ref.Reference.reachabilityFence(yEdges)
+                java.lang.ref.Reference.reachabilityFence(zEdges)
+            }
         }
     }
     internal fun toNative(xAppendArray: Array<MutableList<Any>>, yAppendArray: Array<MutableList<Any>>, zAppendArray: Array<MutableList<Any>>): NestedBorrowedFieldsNative {

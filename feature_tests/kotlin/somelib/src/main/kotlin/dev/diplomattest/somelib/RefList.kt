@@ -25,13 +25,17 @@ class RefList internal constructor (
         }
     }
 
-    private class RefListCleaner(val handle: Pointer, val lib: RefListLib) : Runnable {
+    private class RefListCleaner(val handle: Pointer, val lib: RefListLib, val aEdges: List<Any?>) : Runnable {
         override fun run() {
-            lib.RefList_destroy(handle)
+            try {
+                lib.RefList_destroy(handle)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
     private fun registerCleaner() {
-        CLEANER.register(this, RefList.RefListCleaner(handle, RefList.lib));
+        CLEANER.register(this, RefList.RefListCleaner(handle, RefList.lib, aEdges));
     }
 
     companion object {
@@ -43,11 +47,15 @@ class RefList internal constructor (
             // This lifetime edge depends on lifetimes: 'b
             val bEdges: MutableList<Any> = mutableListOf(data);
             
-            val returnVal = lib.RefList_node(data.handle);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = RefList(handle, selfEdges, bEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.RefList_node(data.handle);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = RefList(handle, selfEdges, bEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(data)
+            }
         }
     }
 

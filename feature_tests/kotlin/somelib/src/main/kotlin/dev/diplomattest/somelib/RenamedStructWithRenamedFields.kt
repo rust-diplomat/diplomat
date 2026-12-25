@@ -96,8 +96,13 @@ class RenamedStructWithRenamedFields (var inner: RenamedStructWithAttrs, var opt
     
     fun withOptInner(optInner: RenamedStructWithAttrs?): RenamedStructWithRenamedFields {
         
-        val returnVal = lib.namespace_StructWithRenamedFields_with_opt_inner(this.toNative(), optInner?.let { OptionRenamedStructWithAttrsNative.some(it.toNative()) } ?: OptionRenamedStructWithAttrsNative.none());
-        val returnStruct = RenamedStructWithRenamedFields.fromNative(returnVal)
-        return returnStruct
+        try {
+            val returnVal = lib.namespace_StructWithRenamedFields_with_opt_inner(this.toNative(), optInner?.let { OptionRenamedStructWithAttrsNative.some(it.toNative()) } ?: OptionRenamedStructWithAttrsNative.none());
+            val returnStruct = RenamedStructWithRenamedFields.fromNative(returnVal)
+            return returnStruct
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+            java.lang.ref.Reference.reachabilityFence(optInner)
+        }
     }
 }

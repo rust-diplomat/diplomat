@@ -66,13 +66,21 @@ class {{type_name}} internal constructor (
 
     {%- if !use_finalizers_not_cleaners %}
 
-    private class {{type_name}}Cleaner(val handle: Pointer, val lib: {{type_name}}Lib) : Runnable {
+    private class {{type_name}}Cleaner(val handle: Pointer, val lib: {{type_name}}Lib{% for lt in lifetimes %}, val {{lt}}Edges: List<Any?>{% endfor %}) : Runnable {
         override fun run() {
+            {%- if lifetimes.is_empty() %}
             lib.{{dtor_abi_name}}(handle)
+            {%- else %}
+            try {
+                lib.{{dtor_abi_name}}(handle)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+            {%- endif %}
         }
     }
     private fun registerCleaner() {
-        CLEANER.register(this, {{type_name}}.{{type_name}}Cleaner(handle, {{type_name}}.lib));
+        CLEANER.register(this, {{type_name}}.{{type_name}}Cleaner(handle, {{type_name}}.lib{% for lt in lifetimes %}, {{lt}}Edges{% endfor %}));
     }
     {%- else %}
     private fun registerFinalizer() {
@@ -82,8 +90,17 @@ class {{type_name}} internal constructor (
     @Override
     @SuppressWarnings("Finalize")
     fun finalize() {
-        if (owned)
+        if (owned) {
+            {%- if lifetimes.is_empty() %}
             lib.{{dtor_abi_name}}(handle)
+            {%- else %}
+            try {
+                lib.{{dtor_abi_name}}(handle)
+            } finally {
+                reachabilityFence(this)
+            }
+            {%- endif %}
+        }
     }
     {%- endif %}
 

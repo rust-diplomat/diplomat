@@ -152,7 +152,11 @@ class MyStruct (var a: UByte, var b: Boolean, var c: UByte, var d: ULong, var e:
     
     fun intoA(): UByte {
         
-        val returnVal = lib.MyStruct_into_a(this.toNative());
-        return (returnVal.toUByte())
+        try {
+            val returnVal = lib.MyStruct_into_a(this.toNative());
+            return (returnVal.toUByte())
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 }

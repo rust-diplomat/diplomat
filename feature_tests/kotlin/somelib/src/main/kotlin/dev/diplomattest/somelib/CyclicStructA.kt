@@ -95,25 +95,38 @@ class CyclicStructA (var a: CyclicStructB) {
     
     fun cyclicOut(): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.CyclicStructA_cyclic_out(this.toNative(), write);
-        
-        val returnString = DW.writeToString(write)
-        return returnString
+        try {
+            val returnVal = lib.CyclicStructA_cyclic_out(this.toNative(), write);
+            
+            val returnString = DW.writeToString(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun doubleCyclicOut(cyclicStructA: CyclicStructA): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.CyclicStructA_double_cyclic_out(this.toNative(), cyclicStructA.toNative(), write);
-        
-        val returnString = DW.writeToString(write)
-        return returnString
+        try {
+            val returnVal = lib.CyclicStructA_double_cyclic_out(this.toNative(), cyclicStructA.toNative(), write);
+            
+            val returnString = DW.writeToString(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+            java.lang.ref.Reference.reachabilityFence(cyclicStructA)
+        }
     }
     
     fun getterOut(): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.CyclicStructA_getter_out(this.toNative(), write);
-        
-        val returnString = DW.writeToString(write)
-        return returnString
+        try {
+            val returnVal = lib.CyclicStructA_getter_out(this.toNative(), write);
+            
+            val returnString = DW.writeToString(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 }
