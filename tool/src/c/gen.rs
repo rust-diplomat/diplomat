@@ -138,6 +138,7 @@ impl<'tcx> ItemGenContext<'_, 'tcx, '_> {
 
         let def = P::resolve_struct(self.tcx, id);
         for field in P::get_fields(def) {
+            self.report_error_if_unsupported_type(&field.ty);
             fields.push(self.gen_ty_decl(
                 &field.ty,
                 field.name.as_str(),
@@ -168,6 +169,14 @@ impl<'tcx> ItemGenContext<'_, 'tcx, '_> {
         let mut method_sigs = vec![];
         let mut trait_methods = vec![];
         for m in &def.methods {
+            let _guard = m
+                .name
+                .as_ref()
+                .map(|name| self.errors.set_context_method(name.into()));
+            for param in &m.params {
+                self.report_error_if_unsupported_type(&param.ty);
+            }
+            self.report_error_if_unsupported_return_type(&m.output);
             let mut param_types: Vec<Cow<'tcx, str>> = m
                 .params
                 .iter()
@@ -249,6 +258,10 @@ impl<'tcx> ItemGenContext<'_, 'tcx, '_> {
                 continue;
             }
             let _guard = self.errors.set_context_method((&method.name).into());
+            for param in &method.params {
+                self.report_error_if_unsupported_type(&param.ty);
+            }
+            self.report_error_if_unsupported_return_type(&method.output);
             let (method_chunk, callback_defs) = self.gen_method(method, &mut impl_header);
             methods.push(method_chunk);
             cb_structs_and_defs.extend_from_slice(&callback_defs);
@@ -450,6 +463,70 @@ impl<'tcx> ItemGenContext<'_, 'tcx, '_> {
             "{};\n{fn_name}_result",
             self.gen_result_ty_struct(fn_name, ok_ty, err_ty, header)
         )
+    }
+
+    fn report_error_if_unsupported_primitive(&self, primitive: hir::PrimitiveType) {
+        if let hir::PrimitiveType::Int128(ty) = primitive {
+            self.errors
+                .push_error(format!("{} is not supported in the C ABI.", ty.as_str()));
+        }
+    }
+
+    fn report_error_if_unsupported_type<P: TyPosition>(&self, ty: &Type<P>) {
+        match ty {
+            Type::Primitive(primitive) => self.report_error_if_unsupported_primitive(*primitive),
+            Type::Slice(hir::Slice::Primitive(_, primitive)) => {
+                self.report_error_if_unsupported_primitive(*primitive)
+            }
+            Type::DiplomatOption(inner) => {
+                if matches!(
+                    inner.as_ref(),
+                    Type::Slice(hir::Slice::Strs(hir::StringEncoding::Utf8))
+                ) {
+                    self.errors.push_error(
+                        "Optional validated UTF-8 string slices are not supported in the C ABI."
+                            .into(),
+                    );
+                } else {
+                    self.report_error_if_unsupported_type(inner);
+                }
+            }
+            Type::Callback(callback) => {
+                if let Ok(inputs) = callback.get_inputs() {
+                    for input in inputs {
+                        self.report_error_if_unsupported_type(&input.ty);
+                    }
+                }
+                if let Ok(output) = callback.get_output_type() {
+                    self.report_error_if_unsupported_return_type(output);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn report_error_if_unsupported_success_type<P: TyPosition>(&self, ty: &SuccessType<P>) {
+        match ty {
+            SuccessType::Write(hir::WriteType::Primitive(primitive)) if self.is_for_cpp => {
+                self.report_error_if_unsupported_primitive(*primitive)
+            }
+            SuccessType::OutType(ty) => self.report_error_if_unsupported_type(ty),
+            _ => {}
+        }
+    }
+
+    fn report_error_if_unsupported_return_type<P: TyPosition>(&self, ty: &ReturnType<P>) {
+        match ty {
+            ReturnType::Infallible(success) | ReturnType::Nullable(success) => {
+                self.report_error_if_unsupported_success_type(success)
+            }
+            ReturnType::Fallible(success, error) => {
+                self.report_error_if_unsupported_success_type(success);
+                if let Some(error) = error {
+                    self.report_error_if_unsupported_type(error);
+                }
+            }
+        }
     }
 
     /// Generates a decl for a given type, returned as (type, name)
