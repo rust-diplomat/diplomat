@@ -73,17 +73,22 @@ impl<'tcx> DartFormatter<'tcx> {
             .to_string()
     }
 
-    /// Resolve and format a named type for use in code
+    /// Resolve and format a named type for use in code.
     pub fn fmt_type_name(&self, id: TypeId) -> Cow<'tcx, str> {
         let resolved = self.tcx.resolve_type(id);
-
         let candidate = resolved.name().as_str();
 
-        if DISALLOWED_CORE_TYPES.contains(&candidate) {
-            panic!("{candidate:?} is not a valid Dart type name. Please rename.");
-        }
-
         resolved.attrs().rename.apply(candidate.into())
+    }
+
+    pub fn type_name_error(&self, name: &str) -> Option<String> {
+        if DISALLOWED_CORE_TYPES.contains(&name) {
+            Some(format!(
+                "{name:?} is not a valid Dart type name. Please rename."
+            ))
+        } else {
+            None
+        }
     }
 
     /// Format an enum variant.
@@ -191,7 +196,7 @@ impl<'tcx> DartFormatter<'tcx> {
                 | PrimitiveType::Byte
                 | PrimitiveType::Ordering => "int",
                 PrimitiveType::Float(_) => "double",
-                PrimitiveType::Int128(_) => panic!("i128 not supported in Dart"),
+                PrimitiveType::Int128(_) => "int",
             }
         } else {
             match prim {
@@ -209,7 +214,7 @@ impl<'tcx> DartFormatter<'tcx> {
                 PrimitiveType::IntSize(IntSizeType::Usize) => "ffi.Size",
                 PrimitiveType::Float(FloatType::F32) => "ffi.Float",
                 PrimitiveType::Float(FloatType::F64) => "ffi.Double",
-                PrimitiveType::Int128(_) => panic!("i128 not supported in Dart"),
+                PrimitiveType::Int128(_) => "ffi.Int64",
             }
         }
     }
@@ -230,7 +235,7 @@ impl<'tcx> DartFormatter<'tcx> {
             PrimitiveType::Byte => "ByteBuffer",
             PrimitiveType::Int(_) | PrimitiveType::IntSize(_) => "core.List<int>",
             PrimitiveType::Float(_) => "core.List<double>",
-            PrimitiveType::Int128(_) => panic!("i128 not supported in Dart"),
+            PrimitiveType::Int128(_) => "core.List<int>",
             PrimitiveType::Ordering => panic!("List of ordering not supported"),
         }
     }
@@ -260,7 +265,7 @@ impl<'tcx> DartFormatter<'tcx> {
             PrimitiveType::IntSize(IntSizeType::Isize) => "_isizeAllocIn",
             PrimitiveType::Float(FloatType::F32) => "_float32AllocIn",
             PrimitiveType::Float(FloatType::F64) => "_float64AllocIn",
-            PrimitiveType::Int128(_) => panic!("i128 not supported in Dart"),
+            PrimitiveType::Int128(_) => "_int64AllocIn",
             PrimitiveType::Ordering => panic!("List of ordering not supported"),
         }
     }
@@ -310,7 +315,7 @@ impl<'tcx> DartFormatter<'tcx> {
             PrimitiveType::IntSize(IntSizeType::Isize) => "_SliceIsize",
             PrimitiveType::Float(FloatType::F32) => "_SliceFloat",
             PrimitiveType::Float(FloatType::F64) => "_SliceDouble",
-            PrimitiveType::Int128(_) => panic!("i128 not supported in Dart"),
+            PrimitiveType::Int128(_) => "_SliceInt64",
             PrimitiveType::Ordering => panic!("List of ordering not supported"),
         }
     }

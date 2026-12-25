@@ -170,6 +170,9 @@ impl<'cx> ItemGenContext<'_, 'cx> {
         let _guard = self.errors.set_context_ty(ty.name_with_span().into());
 
         let name = self.formatter.fmt_type_name(id);
+        if let Some(error) = self.formatter.type_name_error(&name) {
+            self.errors.push_error(error);
+        }
         (
             self.formatter.fmt_file_name(&name),
             match ty {
@@ -272,6 +275,7 @@ impl<'cx> ItemGenContext<'_, 'cx> {
             .fields
             .iter()
             .map(|field| {
+                self.report_int128_type(&field.ty);
                 let name = self.formatter.fmt_param_name(field.name.as_str());
 
                 let annotation = match field.ty {
@@ -483,6 +487,11 @@ impl<'cx> ItemGenContext<'_, 'cx> {
             return None;
         }
         let _guard = self.errors.set_context_method((&method.name).into());
+
+        for param in &method.params {
+            self.report_int128_type(&param.ty);
+        }
+        self.report_int128_return_type(&method.output);
 
         let mut visitor = method.borrowing_param_visitor(self.tcx, false);
 
@@ -722,6 +731,7 @@ impl<'cx> ItemGenContext<'_, 'cx> {
         }
 
         if let Some(ref val) = special_method_presence.iterator {
+            self.report_int128_success_type(val);
             let val = self.gen_success_ty(val);
             info.implements
                 .insert(format!("core.Iterator<{}>", val).into());
@@ -734,12 +744,55 @@ impl<'cx> ItemGenContext<'_, 'cx> {
                     .push_error("Found iterable not returning an iterator type".into());
                 return info;
             };
+            self.report_int128_success_type(val);
             let val = self.gen_success_ty(val);
             info.mixins.insert(format!("core.Iterable<{}>", val).into());
             info.iterable = Some(val);
         }
 
         info
+    }
+
+    fn report_int128_primitive(&self, primitive: hir::PrimitiveType) {
+        if let hir::PrimitiveType::Int128(ty) = primitive {
+            self.errors
+                .push_error(format!("{} is not supported in Dart.", ty.as_str()));
+        }
+    }
+
+    fn report_int128_type<P: TyPosition>(&self, ty: &Type<P>) {
+        match ty {
+            Type::Primitive(primitive) => self.report_int128_primitive(*primitive),
+            Type::Slice(hir::Slice::Primitive(_, primitive)) => {
+                self.report_int128_primitive(*primitive)
+            }
+            Type::DiplomatOption(inner) => self.report_int128_type(inner),
+            _ => {}
+        }
+    }
+
+    fn report_int128_success_type(&self, ty: &SuccessType) {
+        match ty {
+            SuccessType::Write(hir::WriteType::Primitive(primitive)) => {
+                self.report_int128_primitive(*primitive)
+            }
+            SuccessType::OutType(ty) => self.report_int128_type(ty),
+            _ => {}
+        }
+    }
+
+    fn report_int128_return_type(&self, ty: &ReturnType) {
+        match ty {
+            ReturnType::Infallible(success) | ReturnType::Nullable(success) => {
+                self.report_int128_success_type(success)
+            }
+            ReturnType::Fallible(success, error) => {
+                self.report_int128_success_type(success);
+                if let Some(error) = error {
+                    self.report_int128_type(error);
+                }
+            }
+        }
     }
 
     fn gen_success_ty(&mut self, out_ty: &SuccessType) -> Cow<'cx, str> {
@@ -1311,7 +1364,7 @@ impl<'cx> ItemGenContext<'_, 'cx> {
                 "slice._data = alloc(length)..asTypedList(length).setRange(0, length, this);".into(),
                 "slice._length = length;".into(),
             ],
-            hir::Slice::Primitive(_, hir::PrimitiveType::Int128(_)) => panic!("i128 not supported in Dart"),
+            hir::Slice::Primitive(_, hir::PrimitiveType::Int128(_)) => vec![],
             // Manual construction
             _ => vec![
                 "slice._data = alloc(length);".into(),
@@ -1351,7 +1404,7 @@ impl<'cx> ItemGenContext<'_, 'cx> {
                 hir::PrimitiveType::Int(hir::IntType::U32 | hir::IntType::I32) | hir::PrimitiveType::Float(hir::FloatType::F32) => (" * 4", "4"),
                 hir::PrimitiveType::Int(hir::IntType::U64 | hir::IntType::I64) | hir::PrimitiveType::Float(hir::FloatType::F64) => (" * 8", "8"),
                 hir::PrimitiveType::IntSize(..) => ("* ffi.sizeOf<ffi.Size>()", "ffi.sizeOf<ffi.Size>()"),
-                hir::PrimitiveType::Int128(_) => panic!("i128 not supported in Dart"),
+                hir::PrimitiveType::Int128(_) => (" * 8", "8"),
             };
             format!("_rustFree.attach(r, (pointer: _data.cast(), bytes: _length{size}, align: {align}));").into()
         }
