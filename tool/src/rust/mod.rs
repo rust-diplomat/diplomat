@@ -30,6 +30,7 @@ struct LibTemplate {
     slice_mut: bool,
     result: bool,
     opaque: bool,
+    invariant: bool,
 }
 
 pub(crate) fn run<'tcx>(
@@ -76,6 +77,7 @@ pub(crate) fn run<'tcx>(
         slice_mut: used_types.slice_mut.get(),
         result: used_types.result.get(),
         opaque: used_types.opaque.get(),
+        invariant: used_types.invariant.get(),
     };
     files.add_file("lib.rs".into(), lib.to_string());
 

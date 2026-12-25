@@ -1,0 +1,7 @@
+---
+source: core/src/ast/logging.rs
+assertion_line: 341
+expression: self.buf
+---
+Diplomat error: Expected type argument
+> Add writeable primitive type specification here

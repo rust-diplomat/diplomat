@@ -102,6 +102,10 @@ mod renamed_vector_test;
 pub use renamed_vector_test::RenamedVectorTest;
 mod result_opaque;
 pub use result_opaque::ResultOpaque;
+mod stored_borrow_holder;
+pub use stored_borrow_holder::StoredBorrowHolder;
+mod stored_borrow_target;
+pub use stored_borrow_target::StoredBorrowTarget;
 mod two;
 pub use two::Two;
 mod unimported_enum;
@@ -161,6 +165,10 @@ impl<T: DiplomatOpaque> Drop for DiplomatBox<T> {
         unsafe { T::destroy(self.0.as_ptr()) }
     }
 }
+
+/// Makes an opaque invariant in `'a`: the library does not say whether a longer or
+/// shorter lifetime would also do.
+pub(crate) type Invariant<'a> = fn(&'a ()) -> &'a ();
 
 /// A `&[T]` as it crosses the ABI. Only lives for the duration of a call.
 #[repr(C)]

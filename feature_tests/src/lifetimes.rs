@@ -873,7 +873,7 @@ pub mod ffi {
         }
     }
 
-    #[diplomat::attr(not(dotnet), disable)]
+    #[diplomat::attr(not(any(dotnet, rust)), disable)]
     #[diplomat::opaque_mut]
     pub struct StoredBorrowTarget(super::DropRecord);
 
@@ -888,10 +888,14 @@ pub mod ffi {
             Box::new(StoredBorrowHolder(core::cell::RefCell::new(self)))
         }
 
+        // `StoredBorrowBanana` is not generated for Rust
+        #[diplomat::attr(rust, disable)]
         pub fn make_banana<'y>(&'y self) -> Box<StoredBorrowBanana<'y>> {
             Box::new(StoredBorrowBanana(self))
         }
 
+        // `StoredBorrowBanana` is not generated for Rust
+        #[diplomat::attr(rust, disable)]
         /// Stores `self` in `holder` and also returns a value borrowing it.
         pub fn lend_to<'a>(
             &'a self,
@@ -912,8 +916,9 @@ pub mod ffi {
         }
     }
 
-    #[diplomat::attr(not(dotnet), disable)]
+    #[diplomat::attr(not(any(dotnet, rust)), disable)]
     #[diplomat::opaque_mut]
+    #[diplomat::invariant]
     pub struct StoredBorrowHolder<'a>(core::cell::RefCell<&'a StoredBorrowTarget>);
 
     impl<'a> StoredBorrowHolder<'a> {
@@ -931,6 +936,7 @@ pub mod ffi {
     #[diplomat::attr(not(dotnet), disable)]
     #[diplomat::opaque]
     #[diplomat::attr(dotnet, manually_disposable)]
+    #[diplomat::invariant]
     pub struct StoredBorrowExclusiveHolder<'a>(
         core::cell::RefCell<Option<&'a mut StoredBorrowTarget>>,
     );
@@ -970,6 +976,7 @@ pub mod ffi {
 
     #[diplomat::attr(not(dotnet), disable)]
     #[diplomat::opaque_mut]
+    #[diplomat::invariant]
     pub struct StoredBorrowApple<'x>(
         core::cell::RefCell<Option<&'x StoredBorrowTarget>>,
         core::cell::RefCell<Option<&'x StoredBorrowBanana<'x>>>,
