@@ -20,9 +20,11 @@ $ cargo install diplomat-tool
 
 Then, add the Diplomat macro and runtime as dependencies to your project:
 ```toml
-diplomat = "0.17.0"
-diplomat-runtime = "0.16.1"
+diplomat = "0.18.1"
+diplomat-runtime = "1.0.0"
 ```
+
+`diplomat-runtime` is versioned independently from `diplomat` and `diplomat-tool`: use `diplomat-runtime` version `1` for all versions of Diplomat after `0.18.0`.
 
 ## Getting Started
 
