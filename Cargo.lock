@@ -416,7 +416,6 @@ dependencies = [
  "colored",
  "diplomat_core",
  "heck",
- "indenter",
  "insta",
  "itertools 0.14.0",
  "proc-macro2",
@@ -970,12 +969,6 @@ name = "icu_timezone_data"
 version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ceee21e181cce2ab44e95923da6b3418df75369f570df82264c29c51ca398d4"
-
-[[package]]
-name = "indenter"
-version = "0.3.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce23b50ad8242c51a442f3ff322d56b02f08852c77e4c0b4d3fd684abc89c683"
 
 [[package]]
 name = "indexmap"

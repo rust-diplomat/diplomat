@@ -20,7 +20,6 @@ diplomat_core = { workspace = true, features = ["hir", "pretty-print"] }
 syn = { version = "3.0", features = ["full", "extra-traits"] }
 syn-inline-mod = "0.7.0"
 quote = "1.0"
-indenter = "0.3.3"
 clap = { features = ["color", "derive", "std", "suggestions"], version = "4.2" }
 colored = "3.0"
 serde = { features = ["derive"], version = "1.0.130" }
