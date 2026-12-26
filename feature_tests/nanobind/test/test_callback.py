@@ -131,6 +131,7 @@ def test_callback():
 
     assert o.test_ffi_error_as_ok(lambda: "Invalid type return") == somelib.FFIError.FFI
     assert o.test_ffi_error_as_ok(lambda: somelib.FFIError(somelib.FFIError.User)) == somelib.FFIError.User
+    assert o.test_ffi_error_as_ok(lambda: somelib.FFIError.User) == somelib.FFIError.User
     assert o.test_ffi_error_as_ok(raise_exception) == somelib.FFIError.FFI
     ffi_error = somelib.get_last_ffi_error()
     assert type(ffi_error) == Exception

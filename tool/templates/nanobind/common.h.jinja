@@ -138,6 +138,32 @@ namespace nanobind::detail
         }
     }
 
+    // Diplomat enums are classes that wrap a C++ enum named Value.
+    // MyEnum.A is that inner Value in Python, so it does not match the caster for MyEnum without an implicit conversion.
+    template <typename T>
+    bool enum_value_from_python(handle, std::optional<T>&) noexcept { return false; }
+
+    template <typename T>
+        requires std::is_enum_v<typename T::Value>
+    bool enum_value_from_python(handle src, std::optional<T>& out) noexcept {
+        typename T::Value value;
+        if (!nb::try_cast(src, value, false)) {
+            return false;
+        }
+        out = T(value);
+        return true;
+    }
+
+    template <typename T>
+    bool enum_value_from_python(handle src, std::optional<std::optional<T>>& out) noexcept {
+        std::optional<T> value;
+        if (!enum_value_from_python(src, value)) {
+            return false;
+        }
+        out.emplace(value);
+        return true;
+    }
+
     template <typename T, typename E>
     struct type_caster<{{lib_name}}::diplomat::result<T, E>>
     {
@@ -212,6 +238,15 @@ namespace nanobind::detail
                     }
                     return true;
                 }
+            }
+
+            if (enum_value_from_python(src, ok_val)) {
+                is_ok = true;
+                return true;
+            }
+            if (enum_value_from_python(src, err_val)) {
+                is_ok = false;
+                return true;
             }
 
             return false;
