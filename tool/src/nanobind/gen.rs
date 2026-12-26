@@ -488,13 +488,9 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx> {
                     .entry(key.to_string())
                     .and_modify(|e| {
                         // If the entry already exists...
-                        match method.attrs.special_method {
-                            Some(hir::SpecialMethod::Getter(_)) => {
-                                assert!(
-                                    matches!(e.method.attrs.special_method, Some(hir::SpecialMethod::Setter(_))),
-                                    "Method Info entry for {} already exists, but isn't a setter.",
-                                    e.method_name
-                                );
+                        use hir::SpecialMethod::{Constructor, Getter, NamedConstructor, Setter};
+                        match (&e.method.attrs.special_method, &method.attrs.special_method) {
+                            (Some(Setter(_)), Some(Getter(_))) => {
                                 // If the entry previously associated with this was the setter,
                                 // overwrite the method reference & method name with this getter
                                 e.method = method;
@@ -502,20 +498,12 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx> {
                                 e.cpp_method_name = info.cpp_method_name.clone();
                                 e.docstring = info.docstring.clone();
                             }
-                            Some(hir::SpecialMethod::Setter(_)) => {
-                                assert!(
-                                    matches!(
-                                        e.method.attrs.special_method,
-                                        Some(hir::SpecialMethod::Getter(_))
-                                    ),
-                                    "Method Info entry for {} already exists, but isn't a getter.",
-                                    e.method_name
-                                );
+                            (Some(Getter(_)), Some(Setter(_))) if e.setter_name.is_none() => {
                                 e.setter_name = Some(info.method_name.clone());
                                 e.def = info.def.clone(); // when a setter exists, use it's qualifiers instead.
                                 e.param_decls = info.param_decls.clone(); // also it's params, since the getter has none by definition.
                             }
-                            None | Some(hir::SpecialMethod::Constructor | hir::SpecialMethod::NamedConstructor(_)) => {
+                            (_, None | Some(Constructor | NamedConstructor(_))) if e.prop_name.is_none() => {
                                 if matches!(e.method.attrs.special_method, Some(hir::SpecialMethod::Constructor)) ^ matches!(method.attrs.special_method, Some(hir::SpecialMethod::Constructor)) {
                                     self.errors.push_error(format!("Methods {} and {} need to both be constructors to be overloaded properly.", e.method_name, info.method_name));
                                 }
@@ -538,7 +526,17 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx> {
                                     e.overloads.push(OverloadInfo { parameters: info.param_decls.clone(), method_name: Some(info.cpp_method_name.to_string()) });
                                 }
                             }
-                            _ => { panic!("Method Info for {} already exists but isn't a getter or setter!", e.method_name); }
+                            _ => {
+                                let _guard = self.errors.set_context_method((&method.name).into());
+                                let existing_name = match method.attrs.special_method {
+                                    Some(Setter(_)) => e.setter_name.as_deref().unwrap_or(&e.method_name),
+                                    _ => &e.method_name,
+                                };
+                                self.errors.push_error(format!(
+                                    "Methods {} and {} cannot share the Python name {key} in nanobind.",
+                                    existing_name, info.method_name
+                                ));
+                            }
                         };
                     })
                     .or_insert(info);
