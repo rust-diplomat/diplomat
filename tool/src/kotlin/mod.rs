@@ -1360,15 +1360,20 @@ returnVal.option() ?: return null
                 }
             }
             Some(SpecialMethod::Stringifier) => {
-                if !special_methods.has_stringifier {
-                    if !matches!(method.output, ReturnType::Infallible(..)) {
-                        panic!("Kotlin does not support Result<(), E> or Option<()> stringifier methods.");
-                    }
-                    special_methods.has_stringifier = true;
-                    "override fun toString(): String".to_string()
-                } else {
-                    panic!("Can only have one stringifier method per opaque struct")
+                if special_methods.has_stringifier {
+                    self.errors
+                        .push_error("Kotlin supports only one stringifier per type.".into());
+                    return MethodInfo::default();
                 }
+                if !matches!(method.output, ReturnType::Infallible(..)) {
+                    self.errors.push_error(
+                        "Kotlin does not support Result<(), E> or Option<()> stringifier methods."
+                            .into(),
+                    );
+                    return MethodInfo::default();
+                }
+                special_methods.has_stringifier = true;
+                "override fun toString(): String".to_string()
             }
             _ => {
                 format!(
