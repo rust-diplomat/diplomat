@@ -14,6 +14,8 @@ class ImplementsTrait(somelib.FallibleTesterTrait):
             return "Invalid"
         elif x == 28:
             return somelib.FFIError(somelib.FFIError.User)
+        elif x == 29:
+            return somelib.FFIError.User
         elif x == 31:
             raise Exception("Some exception!")
         return x
@@ -77,6 +79,12 @@ def test_result_trait():
     # Other result types still work:
     with pytest.raises(Exception) as e:
         somelib.FallibleTraitWrapper.test_result_output(i, 28)
+    assert e.value.args[0] == somelib.FFIError.User
+
+    i = ImplementsTrait()
+    # Enum values don't have to be wrapped:
+    with pytest.raises(Exception) as e:
+        somelib.FallibleTraitWrapper.test_result_output(i, 29)
     assert e.value.args[0] == somelib.FFIError.User
 
     # Test exception raising returns FFI Error:
