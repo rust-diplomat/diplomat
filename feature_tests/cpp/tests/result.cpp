@@ -1,4 +1,5 @@
 #include <iostream>
+#include <type_traits>
 #include "../include/ResultOpaque.hpp"
 #include "../include/ErrorEnum.hpp"
 #include "../include/ErrorStruct.hpp"
@@ -11,6 +12,14 @@ struct NonTrivial{
     NonTrivial(const NonTrivial&) {}; // non-default, but still callable
     NonTrivial(NonTrivial&&) = default;
 };
+
+// Ok and Err are only built explicitly, a result still converts from either of them
+static_assert(!std::is_convertible_v<int, diplomat::Ok<int>>);
+static_assert(!std::is_convertible_v<const int&, diplomat::Ok<int>>);
+static_assert(!std::is_convertible_v<int, diplomat::Err<int>>);
+static_assert(!std::is_convertible_v<const int&, diplomat::Err<int>>);
+static_assert(std::is_convertible_v<diplomat::Ok<int>, diplomat::result<int, bool>>);
+static_assert(std::is_convertible_v<diplomat::Err<bool>, diplomat::result<int, bool>>);
 
 int main(int argc, char *argv[])
 {
