@@ -1,4 +1,5 @@
 use quote::{ToTokens, TokenStreamExt};
+use serde::de::Visitor;
 use serde::{Deserialize, Serialize};
 use std::borrow::{Borrow, Cow};
 use std::fmt;
@@ -130,7 +131,38 @@ impl<'de> Deserialize<'de> for Ident {
     where
         D: serde::Deserializer<'de>,
     {
-        Ok(Ident::from(String::deserialize(deserializer)?))
+        struct IdentVisitor;
+        impl<'de> Visitor<'de> for IdentVisitor {
+            type Value = Ident;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                write!(formatter, "Expecting Ident(String, Option<Span>)")
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
+                let name = seq.next_element()?;
+                let span = seq.next_element()?;
+
+                if name.is_none() {
+                    return Err(serde::de::Error::invalid_length(0, &"Expected name field"));
+                }
+
+                let name = name.unwrap();
+
+                if span.is_none() {
+                    return Err(serde::de::Error::invalid_length(1, &"Expected span field"));
+                }
+
+                let span = span.unwrap();
+
+                Ok(Ident(name, span))
+            }
+        }
+
+        deserializer.deserialize_tuple_struct("Ident", 2, IdentVisitor)
     }
 }
 

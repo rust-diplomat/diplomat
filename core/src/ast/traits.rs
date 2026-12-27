@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use syn::spanned::Spanned;
 
 use crate::ast::idents::{FromWithSpan, IntoWithSpan, SpanLocation};
@@ -9,7 +9,7 @@ use super::docs::Docs;
 use super::{Attrs, Ident, LifetimeEnv, Param, PathType, TraitSelfParam, TypeName};
 
 /// A trait declaration in an FFI module.
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Debug)]
 #[non_exhaustive]
 pub struct Trait {
     pub name: Ident,
@@ -22,7 +22,7 @@ pub struct Trait {
     pub is_static: bool,
 }
 
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Debug)]
 #[non_exhaustive]
 pub struct TraitMethod {
     pub name: Ident,

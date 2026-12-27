@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::ast::idents::IntoWithSpan;
 use crate::ast::SpanLocation;
@@ -9,7 +9,7 @@ use super::{Attrs, Ident, LifetimeEnv, Method, Mutability};
 /// A type annotated with [`diplomat::opaque`] whose fields/variants are not visible.
 /// Opaque types cannot be passed by-value across the FFI boundary, so they
 /// must be boxed or passed as references.
-#[derive(Clone, Serialize, Debug, Hash, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, Debug, Hash, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct OpaqueType {
     pub name: Ident,

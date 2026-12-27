@@ -28,7 +28,8 @@ impl<'tcx> Cpp2Formatter<'tcx> {
         docs_url_gen: &'tcx DocsUrlGenerator,
     ) -> Self {
         Self {
-            c: CFormatter::new(tcx, true, config, docs_url_gen),
+            // FIXME:
+            c: CFormatter::new(tcx, true, config, docs_url_gen, Default::default()),
             lib_name: config.shared_config.lib_name.clone(),
             lib_name_ns_prefix: config
                 .shared_config

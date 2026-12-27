@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use syn::{spanned::Spanned, ItemFn};
 
 use crate::ast::{
@@ -7,7 +7,7 @@ use crate::ast::{
     Attrs, Docs, Ident, LifetimeEnv, OwnedSpannedTypeName, Param, PathType, SpanLocation, TypeName,
 };
 
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Debug)]
 #[non_exhaustive]
 /// Represents a free function not associated with any types.
 pub struct Function {

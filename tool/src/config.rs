@@ -13,7 +13,7 @@ use syn::{
 use toml::{value::Table, Value};
 
 use crate::{
-    cpp::CppConfig, demo_gen::DemoConfig, dotnet::DotnetConfig, js::JsConfig, kotlin::KotlinConfig,
+    c::CConfig, cpp::CppConfig, demo_gen::DemoConfig, dotnet::DotnetConfig, js::JsConfig, kotlin::KotlinConfig,
 };
 use diplomat_core::hir::LoweringConfig;
 
@@ -33,6 +33,8 @@ pub struct SharedConfig {
     /// Used to detect relative include locations for `#[diplomat::include()]`.
     /// By default, is set to the parent of the parent of the given entry file.
     pub manifest_dir: Option<String>,
+    /// Other Diplomat crates that the current Diplomat library depends on.
+    pub import_map : HashMap<String, String>,
 }
 
 impl SharedConfig {
@@ -47,6 +49,7 @@ impl SharedConfig {
                 | "custom_extra_code_location"
                 | "features_enabled"
                 | "semver_unstable_features"
+                | "import_map"
         )
     }
 
@@ -129,7 +132,30 @@ impl SharedConfig {
                 };
                 self.semver_unstable_features = hash_set;
             }
-            _ => (),
+            "import_map" => {
+                if let Some(t) = value.as_table() {
+                    for (k, v) in t {
+                        if let Some(v) = v.as_str() {
+                            self.import_map.insert(k.clone(), v.to_string());
+                        } else {
+                            panic!("`import_map` entries must be strings");
+                        }
+                    }
+                } else {
+                    panic!("Expected table value for `import_map`");
+                }
+            }
+            _ => {
+                // Account for auto-splitting of `import_map` into a dictionary:
+                if key.starts_with("import_map.") {
+                    let import_mapping = key.replace("import_map.", "");
+                    if let Some(v) = value.as_str() {
+                        self.import_map.insert(import_mapping, v.to_string());
+                    } else {
+                        panic!("Config key `import_map.{key}` must have a string value. Got: {value}");
+                    }
+                }
+            },
         }
     }
 
@@ -156,6 +182,8 @@ pub struct Config {
     pub cpp_config: CppConfig,
     #[serde(rename = "dotnet")]
     pub dotnet_config: DotnetConfig,
+    #[serde(rename = "c")]
+    pub c_config : CConfig,
     /// Any language can override what's in [`SharedConfig`]. This is a structure that holds information about those specific overrides. [`Config`] will update [`SharedConfig`] based on the current language.
     #[serde(skip)]
     pub language_overrides: HashMap<String, Value>,
@@ -197,6 +225,12 @@ impl Config {
                 self.language_overrides.insert(key.to_string(), value);
             } else {
                 self.dotnet_config.set(&key.replace("dotnet.", ""), value);
+            }
+        } else if key.starts_with("c.") {
+            if SharedConfig::overrides_shared(key) {
+                self.language_overrides.insert(key.to_string(), value);
+            } else {
+                self.c_config.set(&key.replace("c.", ""), value);
             }
         } else {
             self.shared_config.set(key, value)

@@ -5,6 +5,7 @@ use diplomat_core::hir::{
     TyPosition, TypeContext, TypeId,
 };
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 /// This type mediates all formatting
@@ -22,6 +23,8 @@ pub struct CFormatter<'tcx> {
     docs_url_gen: &'tcx DocsUrlGenerator,
 
     lib_name: Option<String>,
+
+    import_paths : BTreeMap<String, String>,
 }
 
 pub(crate) const CAPI_NAMESPACE: &str = "capi";
@@ -32,12 +35,14 @@ impl<'tcx> CFormatter<'tcx> {
         is_for_cpp: bool,
         config: &crate::Config,
         docs_url_gen: &'tcx DocsUrlGenerator,
+        import_paths : BTreeMap<String, String>,
     ) -> Self {
         Self {
             tcx,
             is_for_cpp,
             lib_name: config.shared_config.lib_name.clone(),
             docs_url_gen,
+            import_paths,
         }
     }
     pub fn tcx(&self) -> &'tcx TypeContext {
@@ -145,6 +150,12 @@ impl<'tcx> CFormatter<'tcx> {
         self.diplomat_namespace_for_custom_type(name, attrs.namespace.as_deref())
     }
 
+    fn get_relative_import_path(&self, import_name : Option<&String>) -> Option<String> {
+        import_name.map(|n| {
+            self.import_paths.get(n).unwrap_or(n).clone()
+        })
+    }
+
     /// Resolve and format the name of a type for use in header names: decl version
     //
     /// Enums can't be forward-declared in C, but we do want enums to have methods,
@@ -154,8 +165,16 @@ impl<'tcx> CFormatter<'tcx> {
     /// it directly. (We can potentially add a #define guard that makes this actually private, if needed)
     pub fn fmt_decl_header_path(&self, id: SymbolId) -> String {
         let type_name = match id {
-            SymbolId::TypeId(id) => self.fmt_type_name(id),
-            SymbolId::TraitId(id) => self.fmt_trait_name(id),
+            SymbolId::TypeId(id) => {
+                format!("{}{}", if let Some(i) = id.get_import_id().and_then(|i| {
+                    self.get_relative_import_path(self.tcx.get_import_name(i))
+                }) {
+                    format!("{}/", i)
+                } else {
+                    "".into()
+                }, self.fmt_type_name(id))
+            },
+            SymbolId::TraitId(id) => self.fmt_trait_name(id).to_string(),
             _ => panic!("Unexpected symbol ID type"),
         };
         format!("{type_name}.d.h")
@@ -163,8 +182,16 @@ impl<'tcx> CFormatter<'tcx> {
     /// Resolve and format the name of a type for use in header names: impl version
     pub fn fmt_impl_header_path(&self, id: SymbolId) -> String {
         let type_name = match id {
-            SymbolId::TypeId(id) => self.fmt_type_name(id),
-            SymbolId::TraitId(id) => self.fmt_trait_name(id),
+            SymbolId::TypeId(id) => {
+                format!("{}{}", if let Some(i) = id.get_import_id().and_then(|i| {
+                    self.get_relative_import_path(self.tcx.get_import_name(i))
+                }) {
+                    format!("{i}/")
+                } else {
+                    "".into()
+                }, self.fmt_type_name(id))
+            },
+            SymbolId::TraitId(id) => self.fmt_trait_name(id).to_string(),
             _ => panic!("Unexpected symbol ID type"),
         };
         format!("{type_name}.h")

@@ -2,6 +2,8 @@ mod formatter;
 pub(crate) mod gen;
 mod header;
 
+use std::collections::BTreeMap;
+
 pub use self::formatter::CFormatter;
 pub(crate) use self::formatter::CAPI_NAMESPACE;
 pub use self::gen::ItemGenContext;
@@ -49,7 +51,33 @@ pub(crate) fn attr_support() -> BackendAttrSupport {
     a.generic_writeables = true;
     a.utf16_writeables = true;
 
+    a.imports = true;
+
     a
+}
+
+
+#[derive(Default, Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CConfig {
+    /// A map of imports and where they're located relative to the exported bindings.
+    /// 
+    /// Will default to `#include "library_name/FILE"` otherwise.
+    pub import_relative_paths : BTreeMap<String, String>,
+}
+
+impl CConfig {
+    pub fn set(&mut self, key : &str, value : toml::Value) {
+        match key {
+            "import_relative_paths" => {
+                self.import_relative_paths = value.as_table().map(|t| {
+                    t.iter().map(|e| {
+                        (e.0.clone(), e.1.as_str().expect("Could not match value to string").to_string())
+                    }).collect()
+                }).expect("Could not read import relative paths as table")
+            }
+            _ => panic!("Unrecognized C config key: {key}"),
+        }
+    }
 }
 
 #[derive(askama::Template)]
@@ -62,7 +90,7 @@ pub(crate) fn run<'tcx>(
     docs_url_gen: &'tcx DocsUrlGenerator,
 ) -> (FileMap, ErrorStore<'tcx, String>) {
     let files = FileMap::default();
-    let formatter = CFormatter::new(tcx, false, config, docs_url_gen);
+    let formatter = CFormatter::new(tcx, false, config, docs_url_gen, config.c_config.import_relative_paths.clone());
     let errors = ErrorStore::default();
 
     files.add_file("diplomat_runtime.h".into(), Runtime.to_string());

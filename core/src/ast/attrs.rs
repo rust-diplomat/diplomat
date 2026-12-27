@@ -1,7 +1,8 @@
 //! This module contains utilities for dealing with Rust attributes
 
+use serde::de::Visitor;
 use serde::ser::{SerializeStruct, Serializer};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::borrow::Cow;
 use std::convert::Infallible;
 use std::str::FromStr;
@@ -253,17 +254,64 @@ impl Serialize for Attrs {
     }
 }
 
+struct AttrsVisitor;
+
+impl<'de> Visitor<'de> for AttrsVisitor {
+    type Value = Attrs;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(formatter, "Expecting cfg, attrs, or abi_rename field")
+    }
+
+    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+    where
+        A: serde::de::MapAccess<'de>,
+    {
+        let key = map.next_key()?;
+        let mut attrs = Attrs::default();
+
+        match key {
+            Some("cfg") => {
+                // TODO: Not yet implemented.
+                // This is something of a pain with Syn.
+            }
+            Some("attrs") => {
+                attrs.attrs = map.next_value()?;
+            }
+            Some("abi_rename") => {
+                attrs.abi_rename = map.next_value()?;
+            }
+            // No attrs is okay
+            None => {}
+            _ => {
+                return Err(serde::de::Error::custom(format!("Unrecognized attrs field: {key:?}")));
+            }
+        }
+        return Ok(attrs);
+    }
+}
+
+impl<'de> Deserialize<'de> for Attrs {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>
+    {
+        deserializer.deserialize_struct("Attrs", &["_"], AttrsVisitor)
+    }
+}
+
 /// A `#[diplomat::attr(...)]` attribute
 ///
 /// Its contents must start with single element that is a CFG-expression
 /// (so it may contain `foo = bar`, `foo = "bar"`, `ident`, `*` atoms,
 /// and `all()`, `not()`, and `any()` combiners), and then be followed by one
 /// or more backend-specific attributes, which can be any valid meta-item
-#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct DiplomatBackendAttr {
     pub cfg: DiplomatBackendAttrCfg,
     #[serde(serialize_with = "serialize_meta")]
+    #[serde(deserialize_with = "deserialize_meta")]
     pub meta: Meta,
 }
 
@@ -272,6 +320,32 @@ where
     S: Serializer,
 {
     quote::quote!(#m).to_string().serialize(s)
+}
+
+fn deserialize_meta<'de, D>(d : D) -> Result<Meta, D::Error> 
+where
+    D : Deserializer<'de>
+{
+    struct MetaVisitor;
+    impl<'de> Visitor<'de> for MetaVisitor {
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(formatter, "Expecting string")
+        }
+
+        type Value = String;
+
+        fn visit_string<E>(self, v: String) -> Result<Self::Value, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(v)
+        }
+    }
+
+    let str = d.deserialize_str(MetaVisitor)?;
+    syn::parse_str::<Meta>(&str).map_err(|e| {
+        serde::de::Error::custom(e.to_string())
+    })
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
@@ -391,7 +465,7 @@ pub(crate) enum AttrInheritContext {
 ///
 /// In the future this may support transformations like to_camel_case, etc,
 /// probably specified as a list like `#[diplomat::abi_rename("foo{0}", to_camel_case)]`
-#[derive(Default, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Serialize)]
+#[derive(Default, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Serialize, Deserialize)]
 pub struct RenameAttr {
     pattern: Option<RenamePattern>,
 }
@@ -485,7 +559,7 @@ impl FromStr for RenamePattern {
     }
 }
 
-#[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Serialize)]
+#[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Serialize, Deserialize)]
 struct RenamePattern {
     /// The string to replace with
     replacement: String,
