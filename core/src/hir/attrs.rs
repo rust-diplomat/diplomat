@@ -10,7 +10,6 @@ use crate::hir::{
     TraitDef, Type, TypeDef, TypeId,
 };
 use quote::ToTokens;
-use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 use syn::Meta;
 
@@ -378,8 +377,8 @@ pub enum DefaultArgValue {
     Char(char),
     Integer(i128),
     Float(f64),
-    /// An identifier in the target language (e.g. `nullptr` in C++), emitted verbatim.
-    Ident(String),
+    /// An absent value for an optional parameter.
+    OptionNone,
 }
 
 impl DefaultArgValue {
@@ -415,18 +414,18 @@ impl DefaultArgValue {
                         ));
                     }
                 }
-                _ => return Err(LoweringError::other(format!("Default arguments does not support value {}. Try a bool, char, integer, float, or identifier.", l.lit.to_token_stream()))),
+                _ => return Err(LoweringError::other(format!("Unsupported default argument value {}. Expected a bool, char, integer, float, or bare `None`.", l.lit.to_token_stream()))),
             },
-            syn::Expr::Path(p) => match p.path.get_ident() {
-                Some(i) if p.qself.is_none() => DefaultArgValue::Ident(i.unraw().to_string()),
-                _ => {
-                    return Err(LoweringError::other(format!(
-                        "Default arguments does not support path {}. Try a single identifier.",
-                        p.to_token_stream()
-                    )))
-                }
-            },
-            _ => return Err(LoweringError::other("Expected literal or identifier.".into())),
+            syn::Expr::Path(p) if p.qself.is_none() && p.path.is_ident("None") => {
+                DefaultArgValue::OptionNone
+            }
+            syn::Expr::Path(p) => {
+                return Err(LoweringError::other(format!(
+                    "Unsupported default argument path `{}`. Use bare `None` for an optional parameter.",
+                    p.to_token_stream()
+                )))
+            }
+            _ => return Err(LoweringError::other("Expected a literal or bare `None`.".into())),
         };
 
         Ok(value_repr)
@@ -1254,7 +1253,7 @@ impl Attrs {
             ));
         }
 
-        if let AttributeContext::Method(m, ..) = context {
+        if let AttributeContext::Method(m, ..) | AttributeContext::Function(m) = context {
             let mut in_defaults = false;
             for p in &m.params {
                 if p.attrs.default_value.is_some() {
@@ -2262,16 +2261,25 @@ mod tests {
         }
     }
     #[test]
-    fn test_default_args_ident() {
+    fn test_default_args_option_none() {
         uitest_lowering_attr! { hir::BackendAttrSupport::all_true(),
             #[diplomat::bridge]
             mod ffi {
+                pub fn non_trailing_default(
+                    #[diplomat::attr(*, default_value = None)] a: Option<i32>,
+                    count: i32,
+                ) {}
+
                 #[diplomat::opaque]
                 pub struct Test;
 
                 impl Test {
+                    pub fn opaque(#[diplomat::attr(*, default_value = None)] a: Option<&Test>) {}
+                    pub fn primitive(#[diplomat::attr(*, default_value = None)] a: Option<i32>) {}
+                    pub fn required(#[diplomat::attr(*, default_value = None)] a: i32) {}
                     pub fn ident(#[diplomat::attr(*, default_value = nullptr)] a: Option<&Test>) {}
-                    pub fn path(#[diplomat::attr(*, default_value = std::nullopt)] a: Option<i32>) {}
+                    pub fn path(#[diplomat::attr(*, default_value = Option::None)] a: Option<i32>) {}
+                    pub fn raw(#[diplomat::attr(*, default_value = r#None)] a: Option<i32>) {}
                 }
             }
         }

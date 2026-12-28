@@ -36,6 +36,8 @@ Diplomat currently supports reading default values in the following formats:
 - 64-bit integers
 - 64-bit floats
 - Booleans
-- Identifiers, such as `nullptr` in C++. These are written to the generated code as is, so they only make sense for a specific backend: `#[diplomat::attr(cpp, default_value = nullptr)]`. In C++ and nanobind, `nullptr` is only supported for optional opaques.
+- The bare identifier `None` for optional parameters
 
-You can set a default value to be any of these, regardless of the type of the parameter itself (although the compiler may complain).
+Use `#[diplomat::attr(supports = default_args, default_value = None)]` to let callers omit an optional argument. C++ uses `nullptr` for optional opaque parameters and `std::nullopt` for other optional parameters. Nanobind uses Python's `None`.
+
+Literal defaults must be compatible with the generated parameter type.

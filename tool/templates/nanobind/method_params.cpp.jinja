@@ -11,8 +11,7 @@
     {{i}}
     {%- when hir::DefaultArgValue::Float(f) -%}
     {{f}}
-    {%- when hir::DefaultArgValue::Ident(i) -%}
-    {{i}}
+    {%- when hir::DefaultArgValue::OptionNone %} nb::none()
     {%- when _ -%}
     /*Unknown default arg value*/
     {%- endmatch -%}

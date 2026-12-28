@@ -57,6 +57,8 @@ public:
 
   inline static bool option_opaque_argument(somelib::diplomat::maybe_null<const somelib::OptionOpaque*> arg = nullptr);
 
+  inline static std::optional<somelib::OptionEnum> option_enum_argument(std::optional<somelib::OptionEnum> arg);
+
   inline static std::optional<uint8_t> accepts_option_u8(std::optional<uint8_t> arg, uint8_t sentinel);
 
   inline static std::optional<somelib::OptionEnum> accepts_option_enum(std::optional<somelib::OptionEnum> arg, uint8_t sentinel);

@@ -162,11 +162,20 @@ pub mod ffi {
         }
 
         pub fn option_opaque_argument(
-            #[diplomat::attr(any(cpp, nanobind), default_value = nullptr)] arg: Option<
+            #[diplomat::attr(supports = default_args, default_value = None)] arg: Option<
                 &OptionOpaque,
             >,
         ) -> bool {
             arg.is_some()
+        }
+
+        #[diplomat::cfg(all(supports = option, supports = default_args))]
+        pub fn option_enum_argument(
+            #[diplomat::attr(supports = default_args, default_value = None)] arg: Option<
+                OptionEnum,
+            >,
+        ) -> Option<OptionEnum> {
+            arg
         }
 
         #[diplomat::cfg(supports = option)]
