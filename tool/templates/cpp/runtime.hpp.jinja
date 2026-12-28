@@ -172,11 +172,11 @@ template<class T> struct Ok {
   T inner;
 
   // Move constructor always allowed
-  explicit Ok(T&& i): inner(std::forward<T>(i)) {}
+  {% if explicit_ok_err_constructors %}explicit {% endif %}Ok(T&& i): inner(std::forward<T>(i)) {}
 
   //  copy constructor allowed only for trivially copyable types
   template<typename X = T, typename = typename std::enable_if<std::is_trivially_copyable<X>::value>::type>
-  explicit Ok(const T& i) : inner(i) {}
+  {% if explicit_ok_err_constructors %}explicit {% endif %}Ok(const T& i) : inner(i) {}
 
   Ok() = default;
   Ok(Ok&&) noexcept = default;
@@ -190,11 +190,11 @@ template<class T> struct Err {
   T inner;
 
   // Move constructor always allowed
-  explicit Err(T&& i): inner(std::forward<T>(i)) {}
+  {% if explicit_ok_err_constructors %}explicit {% endif %}Err(T&& i): inner(std::forward<T>(i)) {}
 
   //  copy constructor allowed only for trivially copyable types
   template<typename X = T, typename = typename std::enable_if<std::is_trivially_copyable<X>::value>::type>
-  explicit Err(const T& i) : inner(i) {}
+  {% if explicit_ok_err_constructors %}explicit {% endif %}Err(const T& i) : inner(i) {}
 
   Err() = default;
   Err(Err&&) noexcept = default;
