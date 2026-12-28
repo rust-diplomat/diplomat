@@ -10,6 +10,7 @@ use crate::hir::{
     TraitDef, Type, TypeDef, TypeId,
 };
 use quote::ToTokens;
+use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 use syn::Meta;
 
@@ -377,6 +378,8 @@ pub enum DefaultArgValue {
     Char(char),
     Integer(i128),
     Float(f64),
+    /// An identifier in the target language (e.g. `nullptr` in C++), emitted verbatim.
+    Ident(String),
 }
 
 impl DefaultArgValue {
@@ -412,9 +415,18 @@ impl DefaultArgValue {
                         ));
                     }
                 }
-                _ => return Err(LoweringError::other(format!("Default arguments does not support value {}. Try a bool, char, integer, or float.", l.lit.to_token_stream()))),
+                _ => return Err(LoweringError::other(format!("Default arguments does not support value {}. Try a bool, char, integer, float, or identifier.", l.lit.to_token_stream()))),
             },
-            _ => return Err(LoweringError::other("Expected literal.".into())),
+            syn::Expr::Path(p) => match p.path.get_ident() {
+                Some(i) if p.qself.is_none() => DefaultArgValue::Ident(i.unraw().to_string()),
+                _ => {
+                    return Err(LoweringError::other(format!(
+                        "Default arguments does not support path {}. Try a single identifier.",
+                        p.to_token_stream()
+                    )))
+                }
+            },
+            _ => return Err(LoweringError::other("Expected literal or identifier.".into())),
         };
 
         Ok(value_repr)
@@ -2249,6 +2261,22 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn test_default_args_ident() {
+        uitest_lowering_attr! { hir::BackendAttrSupport::all_true(),
+            #[diplomat::bridge]
+            mod ffi {
+                #[diplomat::opaque]
+                pub struct Test;
+
+                impl Test {
+                    pub fn ident(#[diplomat::attr(*, default_value = nullptr)] a: Option<&Test>) {}
+                    pub fn path(#[diplomat::attr(*, default_value = std::nullopt)] a: Option<i32>) {}
+                }
+            }
+        }
+    }
+
     #[test]
     fn test_default_args_unsupport() {
         uitest_lowering_attr! { hir::BackendAttrSupport::default(),

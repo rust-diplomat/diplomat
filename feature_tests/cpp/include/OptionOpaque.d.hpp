@@ -55,7 +55,7 @@ public:
 
   inline void assert_integer(int32_t i) const;
 
-  inline static bool option_opaque_argument(somelib::diplomat::maybe_null<const somelib::OptionOpaque*> arg);
+  inline static bool option_opaque_argument(somelib::diplomat::maybe_null<const somelib::OptionOpaque*> arg = nullptr);
 
   inline static std::optional<uint8_t> accepts_option_u8(std::optional<uint8_t> arg, uint8_t sentinel);
 

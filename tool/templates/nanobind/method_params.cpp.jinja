@@ -11,6 +11,8 @@
     {{i}}
     {%- when hir::DefaultArgValue::Float(f) -%}
     {{f}}
+    {%- when hir::DefaultArgValue::Ident(i) -%}
+    {{i}}
     {%- when _ -%}
     /*Unknown default arg value*/
     {%- endmatch -%}

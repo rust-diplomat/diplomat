@@ -20,7 +20,7 @@ Some backends support marking parameters with default values:
 ```rs
 impl Test {
     pub fn test(a : i32, b : i64,
-    #[diplomat::attr(supports=defaults, default_value=100)]
+    #[diplomat::attr(supports=default_args, default_value=100)]
     c : i64) {}
 }
 ```
@@ -36,5 +36,6 @@ Diplomat currently supports reading default values in the following formats:
 - 64-bit integers
 - 64-bit floats
 - Booleans
+- Identifiers, such as `nullptr` in C++. These are written to the generated code as is, so they only make sense for a specific backend: `#[diplomat::attr(cpp, default_value = nullptr)]`. In C++ and nanobind, `nullptr` is only supported for optional opaques.
 
 You can set a default value to be any of these, regardless of the type of the parameter itself (although the compiler may complain).

@@ -30,7 +30,7 @@ void add_OptionOpaque_binding(nb::module_ mod) {
         .def_static("new_struct_nones", &somelib::OptionOpaque::new_struct_nones)
         .def("option_i32", &somelib::OptionOpaque::option_i32)
         .def("option_isize", &somelib::OptionOpaque::option_isize)
-        .def_static("option_opaque_argument", &somelib::OptionOpaque::option_opaque_argument, "arg"_a= nb::none())
+        .def_static("option_opaque_argument", &somelib::OptionOpaque::option_opaque_argument, "arg"_a=nullptr)
         .def("option_u32", &somelib::OptionOpaque::option_u32)
         .def("option_usize", &somelib::OptionOpaque::option_usize)
         .def_static("returns", &somelib::OptionOpaque::returns)

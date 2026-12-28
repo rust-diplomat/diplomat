@@ -746,6 +746,19 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
                     hir::DefaultArgValue::Char(c) => format!(r#"{{ "{}", {} }}"#, c, c.len_utf8()),
                     hir::DefaultArgValue::Integer(i) => i.to_string(),
                     hir::DefaultArgValue::Float(f) => f.to_string(),
+                    hir::DefaultArgValue::Ident(i) => {
+                        // Other types may accept `nullptr` and then crash, e.g. an optional
+                        // `std::string_view` in C++17.
+                        if i == "nullptr"
+                            && !matches!(&param.ty, Type::Opaque(op) if op.is_optional())
+                        {
+                            self.errors.push_error(format!(
+                                "`nullptr` is only supported as the default value of optional opaques, found it on parameter `{}`",
+                                param.name
+                            ));
+                        }
+                        i.clone()
+                    }
                     _ => panic!("Default arg value {d:?} not implemented."),
                 };
                 decls.default_value = Some(s.into());

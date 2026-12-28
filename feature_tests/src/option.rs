@@ -161,7 +161,11 @@ pub mod ffi {
             assert_eq!(i, self.0);
         }
 
-        pub fn option_opaque_argument(arg: Option<&OptionOpaque>) -> bool {
+        pub fn option_opaque_argument(
+            #[diplomat::attr(any(cpp, nanobind), default_value = nullptr)] arg: Option<
+                &OptionOpaque,
+            >,
+        ) -> bool {
             arg.is_some()
         }
 
