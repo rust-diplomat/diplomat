@@ -67,6 +67,9 @@ pub struct MethodInfo<'a> {
     post_qualifiers: Vec<Cow<'a, str>>,
     /// Type declarations for the C++ parameters
     param_decls: Vec<NamedType<'a>>,
+    /// Default arguments need complete types, which may not be available in the declaration.
+    /// For methods like this, we define defaults in the definition instead.
+    defaults_must_be_in_definition: bool,
     /// Parameter validations, such as string checks
     param_validations: Vec<String>,
     /// Conversion code from C++ to C, used to fill out cpp_to_c_params before a call. Used for converting clones of structs to references.
@@ -724,6 +727,7 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
 
         let mut param_validations = Vec::new();
         let mut returns_utf8_err = false;
+        let mut defaults_must_be_in_definition = false;
 
         let namespace = match id {
             SymbolId::FunctionId(f) => self.c.tcx.resolve_function(f).attrs.namespace.clone(),
@@ -746,6 +750,17 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
                     hir::DefaultArgValue::Char(c) => format!(r#"{{ "{}", {} }}"#, c, c.len_utf8()),
                     hir::DefaultArgValue::Integer(i) => i.to_string(),
                     hir::DefaultArgValue::Float(f) => f.to_string(),
+                    hir::DefaultArgValue::OptionNone => {
+                        if matches!(&param.ty, Type::Opaque(_)) {
+                            "nullptr".to_owned()
+                        } else {
+                            // A default constructs std::optional<T>, so T must be complete.
+                            // Enums and structs may only be forward-declared in this header.
+                            defaults_must_be_in_definition |=
+                                matches!(param.ty.unwrap_option(), Type::Enum(_) | Type::Struct(_));
+                            "std::nullopt".to_owned()
+                        }
+                    }
                     _ => panic!("Default arg value {d:?} not implemented."),
                 };
                 decls.default_value = Some(s.into());
@@ -905,6 +920,7 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
             pre_qualifiers,
             post_qualifiers,
             param_decls,
+            defaults_must_be_in_definition,
             param_pre_conversions,
             param_validations,
             param_post_conversions,

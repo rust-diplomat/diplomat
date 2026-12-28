@@ -29,6 +29,16 @@ int main(int argc, char *argv[])
     simple_assert("new_struct_nones() returns None", !s.b);
     simple_assert_eq("correct struct returned", s.c, 908);
 
+    o = OptionOpaque::new_(1415);
+    simple_assert("option_opaque_argument detects an argument", OptionOpaque::option_opaque_argument(o.get()));
+    simple_assert("option_opaque_argument accepts nullptr", !OptionOpaque::option_opaque_argument(nullptr));
+    simple_assert("option_opaque_argument defaults to nullptr", !OptionOpaque::option_opaque_argument());
+
+    auto defaulted_enum = OptionOpaque::option_enum_argument(OptionEnum::Foo);
+    simple_assert("option_enum_argument accepts a value", defaulted_enum && defaulted_enum.value() == OptionEnum::Foo);
+    simple_assert("option_enum_argument accepts nullopt", !OptionOpaque::option_enum_argument(std::nullopt));
+    simple_assert("option_enum_argument defaults to nullopt", !OptionOpaque::option_enum_argument());
+
     auto opt_u8 = OptionOpaque::accepts_option_u8(std::nullopt, 123);
     simple_assert("accepts_option_u8 is idempotent", !opt_u8.has_value());
     opt_u8 = OptionOpaque::accepts_option_u8(5, 123);

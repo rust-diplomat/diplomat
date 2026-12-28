@@ -2179,9 +2179,21 @@ impl<'ast> LoweringContext<'ast> {
         self.attr_validator
             .validate(&attrs, AttributeContext::Param, &mut self.errors);
 
+        let ty = ty?;
+        if matches!(
+            attrs.default_value,
+            Some(super::DefaultArgValue::OptionNone)
+        ) && !ty.is_option()
+        {
+            self.errors.push(LoweringError::other(format!(
+                "`default_value = None` requires an Option, found `{}`.",
+                param.ty.ty
+            )));
+        }
+
         Ok(Param::new(
             LocIdent::new(name?, param.name.span()),
-            ty?,
+            ty,
             attrs,
         ))
     }

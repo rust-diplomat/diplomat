@@ -28,6 +28,7 @@ void add_OptionOpaque_binding(nb::module_ mod) {
         .def_static("new_none", std::move(maybe_op_unwrap(&somelib::OptionOpaque::new_none)))
         .def_static("new_struct", &somelib::OptionOpaque::new_struct)
         .def_static("new_struct_nones", &somelib::OptionOpaque::new_struct_nones)
+        .def_static("option_enum_argument", &somelib::OptionOpaque::option_enum_argument, "arg"_a= nb::none())
         .def("option_i32", &somelib::OptionOpaque::option_i32)
         .def("option_isize", &somelib::OptionOpaque::option_isize)
         .def_static("option_opaque_argument", &somelib::OptionOpaque::option_opaque_argument, "arg"_a= nb::none())
