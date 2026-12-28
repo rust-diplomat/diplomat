@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-0071e2c7.js";
+            window.path_to_searchindex_js = "searchindex-ac74f858.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-548185b0.js"></script>
@@ -1226,7 +1226,7 @@ You can mark the default value of an Enum through <code>#[diplomat::default]</co
 <p>Some backends support marking parameters with default values:</p>
 <pre><code class="language-rs">impl Test {
     pub fn test(a : i32, b : i64,
-    #[diplomat::attr(supports=defaults, default_value=100)]
+    #[diplomat::attr(supports=default_args, default_value=100)]
     c : i64) {}
 }
 </code></pre>
@@ -1240,8 +1240,10 @@ You can mark the default value of an Enum through <code>#[diplomat::default]</co
 <li>64-bit integers</li>
 <li>64-bit floats</li>
 <li>Booleans</li>
+<li>The bare identifier <code>None</code> for optional parameters</li>
 </ul>
-<p>You can set a default value to be any of these, regardless of the type of the parameter itself (although the compiler may complain).</p>
+<p>Use <code>#[diplomat::attr(supports = default_args, default_value = None)]</code> to let callers omit an optional argument. C++ uses <code>nullptr</code> for optional opaque parameters and <code>std::nullopt</code> for other optional parameters. Nanobind uses Python’s <code>None</code>.</p>
+<p>Literal defaults must be compatible with the generated parameter type.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="renaming-apis"><a class="header" href="#renaming-apis">Renaming APIs</a></h1>
 <p>(Supported by all backends)</p>
