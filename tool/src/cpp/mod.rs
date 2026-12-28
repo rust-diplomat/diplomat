@@ -19,6 +19,9 @@ pub struct CppConfig {
     /// Right now, this ensures that opaques will always generate as pointers instead of references.
     /// Required by [Nanobind, as structures are always accessed mutably](https://rust-diplomat.github.io/diplomat/backends/nanobind.html#structs)
     pub structs_always_mut_ref: bool,
+    /// Should the value constructors of `diplomat::Ok` and `diplomat::Err` be `explicit`?
+    /// Defaults to false because enabling this breaks C++ code that relies on implicit conversion.
+    pub explicit_ok_err_constructors: bool,
 }
 
 impl CppConfig {
@@ -28,6 +31,11 @@ impl CppConfig {
                 self.structs_always_mut_ref = value
                     .as_bool()
                     .expect("Expected boolean value for structs_always_mut_ref")
+            }
+            "explicit_ok_err_constructors" => {
+                self.explicit_ok_err_constructors = value
+                    .as_bool()
+                    .expect("Expected boolean value for explicit_ok_err_constructors")
             }
             _ => panic!("Unrecognized C++ config key: {key}"),
         }
@@ -94,6 +102,7 @@ pub(crate) fn run<'tcx>(
         guard_prefix: &'a str,
         fn_prefix: &'a str,
         lib_name: Option<&'a str>,
+        explicit_ok_err_constructors: bool,
     }
     let lib_name = config.shared_config.lib_name.as_deref();
     let include_guard_prefix = lib_name
@@ -104,6 +113,7 @@ pub(crate) fn run<'tcx>(
         guard_prefix: &include_guard_prefix,
         fn_prefix: &fn_prefix,
         lib_name,
+        explicit_ok_err_constructors: config.cpp_config.explicit_ok_err_constructors,
     };
     files.add_file("diplomat_runtime.hpp".into(), runtime.to_string());
 
