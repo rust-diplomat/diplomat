@@ -1,9 +1,9 @@
 use diplomat_core::hir::{
     self,
     borrowing_param::{LifetimeEdge, LifetimeEdgeKind},
-    Attrs, Docs, DocsTypeReferenceSyntax, DocsUrlGenerator, EnumVariant, FloatType, IntSizeType,
-    IntType, LifetimeEnv, MaybeStatic, PrimitiveType, Slice, StringEncoding, StructPathLike,
-    TraitId, TyPosition, Type, TypeContext, TypeId,
+    Attrs, DefaultArgValue, Docs, DocsTypeReferenceSyntax, DocsUrlGenerator, EnumVariant,
+    FloatType, IntSizeType, IntType, LifetimeEnv, MaybeStatic, PrimitiveType, Slice,
+    StringEncoding, StructPathLike, TraitId, TyPosition, Type, TypeContext, TypeId,
 };
 use heck::ToLowerCamelCase;
 use std::collections::HashSet;
@@ -169,6 +169,70 @@ impl<'tcx> KotlinFormatter<'tcx> {
             PrimitiveType::Float(FloatType::F64) => "Double",
             PrimitiveType::Int128(_) => panic!("i128 not supported in Kotlin"),
         }
+    }
+
+    /// Formats an explicit default argument as a literal of the type returned by
+    /// [`Self::fmt_primitive_as_kt`]. Returns `None` if the value does not fit that type.
+    pub fn fmt_primitive_default_arg(
+        &self,
+        prim: PrimitiveType,
+        value: &DefaultArgValue,
+    ) -> Option<String> {
+        match (prim, value) {
+            (PrimitiveType::Bool, DefaultArgValue::Bool(b)) => Some(b.to_string()),
+            (PrimitiveType::Char, DefaultArgValue::Char(c)) => Some(u32::from(*c).to_string()),
+            // Kotlin rejects literals that round to infinity.
+            (PrimitiveType::Float(FloatType::F32), _) => {
+                let (value, literal) = match value {
+                    DefaultArgValue::Integer(i) => (*i as f32, format!("{:?}", *i as f32)),
+                    // Keep all digits, so that the value is only rounded once, by Kotlin.
+                    DefaultArgValue::Float(f) => (*f as f32, format!("{f:?}")),
+                    _ => return None,
+                };
+                value.is_finite().then(|| format!("{literal}f"))
+            }
+            (PrimitiveType::Float(FloatType::F64), _) => {
+                let value = match value {
+                    DefaultArgValue::Integer(i) => *i as f64,
+                    DefaultArgValue::Float(f) => *f,
+                    _ => return None,
+                };
+                value.is_finite().then(|| format!("{value:?}"))
+            }
+            // `Byte` is signed in Kotlin.
+            (PrimitiveType::Byte, DefaultArgValue::Integer(i)) => {
+                u8::try_from(*i).ok().map(|i| (i as i8).to_string())
+            }
+            (PrimitiveType::Int(_) | PrimitiveType::IntSize(_), DefaultArgValue::Integer(i)) => {
+                let (min, max, suffix) = match self.fmt_primitive_as_kt(prim) {
+                    "Byte" => (i8::MIN.into(), i8::MAX.into(), ""),
+                    "Short" => (i16::MIN.into(), i16::MAX.into(), ""),
+                    "Int" => (i32::MIN.into(), i32::MAX.into(), ""),
+                    // Kotlin parses the minus sign separately, and the rest does not fit a `Long`.
+                    "Long" if *i == i64::MIN.into() => return Some("Long.MIN_VALUE".into()),
+                    "Long" => (i64::MIN.into(), i64::MAX.into(), ""),
+                    "UByte" => (0, u8::MAX.into(), "u"),
+                    "UShort" => (0, u16::MAX.into(), "u"),
+                    "UInt" => (0, u32::MAX.into(), "u"),
+                    "ULong" => (0, u64::MAX.into(), "u"),
+                    _ => return None,
+                };
+                (min..=max).contains(i).then(|| format!("{i}{suffix}"))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn fmt_char_as_string_literal(&self, c: char) -> String {
+        if c.is_ascii_alphanumeric() || c == ' ' {
+            return format!("\"{c}\"");
+        }
+        let escaped: String = c
+            .encode_utf16(&mut [0; 2])
+            .iter()
+            .map(|unit| format!("\\u{unit:04X}"))
+            .collect();
+        format!("\"{escaped}\"")
     }
 
     pub fn fmt_method_name<'a>(&self, method: &'a hir::Method) -> Cow<'a, str> {

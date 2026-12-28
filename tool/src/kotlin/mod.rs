@@ -3,11 +3,11 @@ use diplomat_core::hir::borrowing_param::{
     BorrowedLifetimeInfo, LifetimeEdge, LifetimeEdgeKind, ParamBorrowInfo, StructBorrowInfo,
 };
 use diplomat_core::hir::{
-    self, BackendAttrSupport, Borrow, Callback, DocsUrlGenerator, InputOnly, Lifetime, LifetimeEnv,
-    Lifetimes, MaybeOwn, MaybeStatic, Method, Mutability, OpaquePath, Optional, OutType, Param,
-    PrimitiveType, ReturnableStructDef, ReturnableStructPath, SelfType, Slice, SpecialMethod,
-    StringEncoding, StructPath, StructPathLike, TraitIdGetter, TyPosition, Type, TypeContext,
-    TypeDef,
+    self, BackendAttrSupport, Borrow, Callback, DefaultArgValue, DocsUrlGenerator, InputOnly,
+    Lifetime, LifetimeEnv, Lifetimes, MaybeOwn, MaybeStatic, Method, Mutability, OpaquePath,
+    Optional, OutType, Param, PrimitiveType, ReturnableStructDef, ReturnableStructPath, SelfType,
+    Slice, SpecialMethod, StringEncoding, StructPath, StructPathLike, TraitIdGetter, TyPosition,
+    Type, TypeContext, TypeDef,
 };
 use diplomat_core::hir::{ReturnType, SuccessType};
 
@@ -53,6 +53,7 @@ pub(crate) fn attr_support() -> BackendAttrSupport {
     a.generate_mocking_interface = true;
     a.owned_slices = true;
     a.utf16_writeables = true;
+    a.default_args = true;
 
     a
 }
@@ -1058,6 +1059,7 @@ returnVal.option() ?: return null
         let native_method_name = method.abi_name.as_str();
 
         let mut param_decls_kt = Vec::with_capacity(method.params.len());
+        let mut param_decls_with_defaults_kt = Vec::with_capacity(method.params.len());
         let mut param_types_ffi = Vec::with_capacity(method.params.len());
         let mut param_conversions = Vec::with_capacity(method.params.len());
         let mut slice_conversions = Vec::with_capacity(method.params.len());
@@ -1261,10 +1263,15 @@ returnVal.option() ?: return null
                 _ => (),
             }
             let param_type_ffi = self.gen_type_name_ffi(&param.ty, additional_name.clone());
-            param_decls_kt.push(format!(
+            let param_decl = format!(
                 "{param_name}: {}",
                 self.gen_non_wrapped_type_name(&param.ty, additional_name.clone())
-            ));
+            );
+            param_decls_with_defaults_kt.push(match self.gen_default_arg(param) {
+                Some(default) => format!("{param_decl} = {default}"),
+                None => param_decl.clone(),
+            });
+            param_decls_kt.push(param_decl);
             let param_name_to_pass = if let Type::Callback(_) = &param.ty {
                 self.gen_type_name(&param.ty, additional_name)
             } else {
@@ -1318,6 +1325,7 @@ returnVal.option() ?: return null
                 "non_option_type_name should only be called for a return type that is optional"
             ),
         };
+        let mut definition_declaration = None;
         let declaration = match method.attrs.special_method {
             Some(SpecialMethod::Iterator) => {
                 if special_methods.iterator_type.is_none() {
@@ -1330,6 +1338,15 @@ returnVal.option() ?: return null
             }
             Some(SpecialMethod::Indexer) => {
                 if special_methods.indexer_type.is_none() {
+                    if method
+                        .params
+                        .iter()
+                        .any(|p| p.attrs.default_value.is_some())
+                    {
+                        self.errors.push_error(
+                            "Kotlin does not support default values on indexers".into(),
+                        );
+                    }
                     let non_option_ty = non_option_type_name(&method.output);
                     let index_type = match &method.params.first() {
                         Some(Param {
@@ -1376,17 +1393,21 @@ returnVal.option() ?: return null
                 "override fun toString(): String".to_string()
             }
             _ => {
-                format!(
-                    "fun {}({}): {return_ty}",
-                    self.formatter.fmt_method_name(method),
-                    params
-                )
+                let method_name = self.formatter.fmt_method_name(method);
+                let params_with_defaults = param_decls_with_defaults_kt.join(", ");
+                if add_override_specifier_for_opaque_self_methods {
+                    // Kotlin does not allow default values on an override, it uses the ones
+                    // from the interface.
+                    definition_declaration =
+                        Some(format!("fun {method_name}({params}): {return_ty}"));
+                }
+                format!("fun {method_name}({params_with_defaults}): {return_ty}")
             }
         };
 
         let definition = MethodTpl {
             // todo: comment,
-            declaration: declaration.clone(),
+            declaration: definition_declaration.unwrap_or_else(|| declaration.clone()),
             native_method_name,
             param_conversions,
             return_expression,
@@ -1405,6 +1426,36 @@ returnVal.option() ?: return null
             declaration,
             definition,
         }
+    }
+
+    /// The Kotlin expression for the default value of a parameter, if it has one.
+    ///
+    /// Optional parameters default to `null` unless they have an explicit `default_value`.
+    fn gen_default_arg(&self, param: &Param) -> Option<String> {
+        let (inner, is_optional) = match &param.ty {
+            Type::DiplomatOption(inner) => (&**inner, true),
+            ty @ Type::Opaque(op) => (ty, op.is_optional()),
+            ty => (ty, false),
+        };
+        let Some(value) = &param.attrs.default_value else {
+            return is_optional.then(|| "null".into());
+        };
+
+        let default = match inner {
+            Type::Primitive(prim) => self.formatter.fmt_primitive_default_arg(*prim, value),
+            Type::Slice(Slice::Str(..)) => match value {
+                DefaultArgValue::Char(c) => Some(self.formatter.fmt_char_as_string_literal(*c)),
+                _ => None,
+            },
+            _ => None,
+        };
+        if default.is_none() {
+            self.errors.push_error(format!(
+                "Kotlin does not support the default value {value:?} for parameter `{}`",
+                param.name
+            ));
+        }
+        default
     }
 
     fn gen_native_method_info(
@@ -2752,6 +2803,31 @@ mod test {
                     }
 
                     pub fn get_string_wrapper(in1: i32) -> i32 {
+                        unimplemented!()
+                    }
+
+                    pub fn with_optional_params(&self, a: Option<u8>, b: i32, c: Option<u8>) -> i32 {
+                        unimplemented!()
+                    }
+
+                    pub fn static_with_optional_params(a: i32, b: Option<u8>) -> i32 {
+                        unimplemented!()
+                    }
+
+                    pub fn with_default_values(
+                        &self,
+                        #[diplomat::attr(*, default_value = true)] a: bool,
+                        #[diplomat::attr(*, default_value = 255)] b: u8,
+                        #[diplomat::attr(*, default_value = 5)] c: i64,
+                        #[diplomat::attr(*, default_value = 1)] d: f32,
+                        #[diplomat::attr(*, default_value = 14.48)] e: f64,
+                        #[diplomat::attr(*, default_value = 'a')] f: DiplomatChar,
+                        #[diplomat::attr(*, default_value = '$')] g: &DiplomatStr,
+                        #[diplomat::attr(*, default_value = 0)] h: Option<f32>,
+                        #[diplomat::attr(*, default_value = 200)] i: DiplomatByte,
+                        #[diplomat::attr(*, default_value = -9223372036854775808)] j: i64,
+                        #[diplomat::attr(*, default_value = -5)] k: Option<i8>,
+                    ) {
                         unimplemented!()
                     }
                 }

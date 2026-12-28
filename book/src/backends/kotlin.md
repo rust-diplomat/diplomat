@@ -49,6 +49,10 @@ Then look at the `example` and `feature_tests` directories in the diplomat proje
 for how to use them
 * Feature tests: [rust source](https://github.com/rust-diplomat/diplomat/tree/main/feature_tests/src/), [kotlin usage](https://github.com/rust-diplomat/diplomat/tree/main/feature_tests/kotlin/somelib/src/test/kotlin/dev/diplomattest/somelib)
 * Example: [rust source](https://github.com/rust-diplomat/diplomat/tree/main/example/src/), [kotlin usage](https://github.com/rust-diplomat/diplomat/tree/main/example/kotlin/somelib/src/test/kotlin/dev/diplomattest/somelib)
+### Default arguments
+Method parameters with a [`default_value`](../attrs/default_value.md#default-arguments) use it as their default argument. All 
+other optional parameters default to `null`. Use named arguments to skip an optional parameter that is followed by a 
+required one. Indexers do not support a `default_value`, and methods of traits have no default arguments.
 ### Callbacks
 The kotlin backend supports passing kotlin functions and closures as callbacks to native code. To do this you need to add the 
 enable the `jvm-callback-support` feature when you add  the diplomat runtime to your project. For examples on how to use them

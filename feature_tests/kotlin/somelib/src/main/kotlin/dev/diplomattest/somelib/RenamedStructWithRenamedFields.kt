@@ -94,7 +94,7 @@ class RenamedStructWithRenamedFields (var inner: RenamedStructWithAttrs, var opt
     }
 
     
-    fun withOptInner(optInner: RenamedStructWithAttrs?): RenamedStructWithRenamedFields {
+    fun withOptInner(optInner: RenamedStructWithAttrs? = null): RenamedStructWithRenamedFields {
         
         val returnVal = lib.namespace_StructWithRenamedFields_with_opt_inner(this.toNative(), optInner?.let { OptionRenamedStructWithAttrsNative.some(it.toNative()) } ?: OptionRenamedStructWithAttrsNative.none());
         val returnStruct = RenamedStructWithRenamedFields.fromNative(returnVal)
