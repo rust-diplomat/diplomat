@@ -421,7 +421,7 @@ impl DefaultArgValue {
             }
             syn::Expr::Path(p) => {
                 return Err(LoweringError::other(format!(
-                    "Unsupported default argument path `{}`. Use bare `None` for an optional parameter.",
+                    "Unsupported default argument `{}`. Use bare `None` for an optional parameter.",
                     p.to_token_stream()
                 )))
             }
