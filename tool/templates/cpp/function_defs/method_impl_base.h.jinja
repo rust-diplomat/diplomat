@@ -6,7 +6,7 @@
 {%- endblock -%}
 
 {%- macro method_body(method_name, is_generic_writeable, return_ty, c_to_cpp_return_expression) -%}
-{%- let show_defaults = !is_generic_writeable && (declaration || m.defaults_in_definition) -%}
+{%- let show_defaults = !is_generic_writeable && (declaration || m.defaults_must_be_in_definition) -%}
 
 {%- if !m.extra_impl_code.pre.is_empty() %}
 {{m.extra_impl_code.pre}}

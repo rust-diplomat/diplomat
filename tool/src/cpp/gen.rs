@@ -67,8 +67,9 @@ pub struct MethodInfo<'a> {
     post_qualifiers: Vec<Cow<'a, str>>,
     /// Type declarations for the C++ parameters
     param_decls: Vec<NamedType<'a>>,
-    /// Whether default arguments need the complete parameter types in the implementation header.
-    defaults_in_definition: bool,
+    /// Default arguments need complete types, which may not be available in the declaration.
+    /// For methods like this, we define defaults in the definition instead.
+    defaults_must_be_in_definition: bool,
     /// Parameter validations, such as string checks
     param_validations: Vec<String>,
     /// Conversion code from C++ to C, used to fill out cpp_to_c_params before a call. Used for converting clones of structs to references.
@@ -726,7 +727,7 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
 
         let mut param_validations = Vec::new();
         let mut returns_utf8_err = false;
-        let mut defaults_in_definition = false;
+        let mut defaults_must_be_in_definition = false;
 
         let namespace = match id {
             SymbolId::FunctionId(f) => self.c.tcx.resolve_function(f).attrs.namespace.clone(),
@@ -755,7 +756,7 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
                         } else {
                             // A default constructs std::optional<T>, so T must be complete.
                             // Enums and structs may only be forward-declared in this header.
-                            defaults_in_definition |=
+                            defaults_must_be_in_definition |=
                                 matches!(param.ty.unwrap_option(), Type::Enum(_) | Type::Struct(_));
                             "std::nullopt".to_owned()
                         }
@@ -919,7 +920,7 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
             pre_qualifiers,
             post_qualifiers,
             param_decls,
-            defaults_in_definition,
+            defaults_must_be_in_definition,
             param_pre_conversions,
             param_validations,
             param_post_conversions,

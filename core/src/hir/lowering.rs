@@ -2186,8 +2186,8 @@ impl<'ast> LoweringContext<'ast> {
         ) && !ty.is_option()
         {
             self.errors.push(LoweringError::other(format!(
-                "`default_value = None` requires an optional parameter, but `{}` is required.",
-                param.name
+                "`default_value = None` requires an Option, found `{}`.",
+                param.ty.ty
             )));
         }
 
