@@ -40,7 +40,7 @@ public:
 
   /**
 
-   * Owned slice parameters are copied into memory allocated by Rust. The caller keeps its own data.
+   * Owned slices are copied.
    */
   inline static std::unique_ptr<somelib::MyString> new_owned(std::string_view v);
 

@@ -773,9 +773,7 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
                 param.ty.unwrap_option(),
                 Type::Slice(Slice::Str(None, _) | Slice::Primitive(MaybeOwn::Own, _))
             ) {
-                owned_slice_doc = Some(
-                    "Owned slice parameters are copied into memory allocated by Rust. The caller keeps its own data.",
-                );
+                owned_slice_doc = Some("Owned slices are copied.");
             }
             let utf8_str = match &param.ty {
                 Type::Slice(Slice::Str(Some(_), hir::StringEncoding::Utf8)) => {

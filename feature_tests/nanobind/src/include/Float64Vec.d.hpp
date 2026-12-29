@@ -48,7 +48,7 @@ public:
 
   /**
 
-   * Owned slice parameters are copied into memory allocated by Rust. The caller keeps its own data.
+   * Owned slices are copied.
    */
   inline static std::unique_ptr<somelib::Float64Vec> new_from_owned(somelib::diplomat::span<const double> v);
 
