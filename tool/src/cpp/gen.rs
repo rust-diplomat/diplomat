@@ -773,7 +773,7 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
                 param.ty.unwrap_option(),
                 Type::Slice(Slice::Str(None, _) | Slice::Primitive(MaybeOwn::Own, _))
             ) {
-                owned_slice_doc = Some("Owned slices are copied.");
+                owned_slice_doc = Some("This uses the Diplomat 'owned slice' API under the hood, passing ownership to Rust, but will still copy the slice first into a Rust heap type.");
             }
             let utf8_str = match &param.ty {
                 Type::Slice(Slice::Str(Some(_), hir::StringEncoding::Utf8)) => {

@@ -48,7 +48,7 @@ public:
 
   /**
 
-   * Owned slices are copied.
+   * This uses the Diplomat 'owned slice' API under the hood, passing ownership to Rust, but will still copy the slice first into a Rust heap type.
    */
   inline static std::unique_ptr<somelib::Float64Vec> new_from_owned(somelib::diplomat::span<const double> v);
 
