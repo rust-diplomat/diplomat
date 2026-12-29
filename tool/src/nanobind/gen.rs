@@ -86,7 +86,7 @@ impl PyParam for hir::Param {
     }
 
     fn is_optional(&self) -> bool {
-        is_optional_type(&self.ty)
+        self.ty.is_option()
     }
 }
 
@@ -96,15 +96,7 @@ impl<P: hir::TyPosition> PyParam for NamedType<'_, P> {
     }
 
     fn is_optional(&self) -> bool {
-        is_optional_type(self.ty)
-    }
-}
-
-fn is_optional_type<P: hir::TyPosition>(ty: &hir::Type<P>) -> bool {
-    match ty {
-        Type::DiplomatOption(_) => true,
-        Type::Opaque(op) => op.is_optional(),
-        _ => false,
+        self.ty.is_option()
     }
 }
 

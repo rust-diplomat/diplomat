@@ -45,6 +45,11 @@ def test_option():
     assert exists, "option_opaque_argument did not return expected result"
     exists = somelib.OptionOpaque.option_opaque_argument()
     assert not exists, "option_opaque_argument did not return expected result with default argument"
+    assert somelib.OptionOpaque.option_opaque_argument(None) is False
+
+    assert somelib.OptionOpaque.option_enum_argument(somelib.OptionEnum.Foo) == somelib.OptionEnum.Foo
+    assert somelib.OptionOpaque.option_enum_argument(None) is None
+    assert somelib.OptionOpaque.option_enum_argument() is None
 
     string_array = ["string1", "string2"]
     str_slice_result = somelib.OptionOpaque.accepts_option_str_slice(string_array, 123)

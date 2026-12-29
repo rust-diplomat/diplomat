@@ -15,11 +15,11 @@ internal interface MyOpaqueStructLib: Library {
     fun MyOpaqueStruct_get_string_wrapper(in1: Int): Int
     fun MyOpaqueStruct_with_optional_params(handle: Pointer, a: OptionFFIUint8, b: Int, c: OptionFFIUint8): Int
     fun MyOpaqueStruct_static_with_optional_params(a: Int, b: OptionFFIUint8): Int
-    fun MyOpaqueStruct_with_default_values(handle: Pointer, a: Boolean, b: FFIUint8, c: Long, d: Float, e: Double, f: Int, g: Slice, h: OptionFloat, i: Byte, j: Long, k: OptionByte): Unit
+    fun MyOpaqueStruct_with_default_values(handle: Pointer, a: Boolean, b: FFIUint8, c: Long, d: Float, e: Double, f: Int, g: Slice, h: OptionFloat, i: Byte, j: Long, k: OptionByte, l: OptionFFIUint8): Unit
 }
 internal interface MyOpaqueStructInterface {
     fun withOptionalParams(a: UByte? = null, b: Int, c: UByte? = null): Int
-    fun withDefaultValues(a: Boolean = true, b: UByte = 255u, c: Long = 5, d: Float = 1.0f, e: Double = 14.48, f: Int = 97, g: String = "\u0024", h: Float? = 0.0f, i: Byte = -56, j: Long = Long.MIN_VALUE, k: Byte? = -5): Unit
+    fun withDefaultValues(a: Boolean = true, b: UByte = 255u, c: Long = 5, d: Float = 1.0f, e: Double = 14.48, f: Int = 97, g: String = "\u0024", h: Float? = 0.0f, i: Byte = -56, j: Long = Long.MIN_VALUE, k: Byte? = -5, l: UByte? = null): Unit
 }
 
 class MyOpaqueStruct internal constructor (
@@ -79,10 +79,10 @@ class MyOpaqueStruct internal constructor (
         return (returnVal)
     }
     
-    override fun withDefaultValues(a: Boolean, b: UByte, c: Long, d: Float, e: Double, f: Int, g: String, h: Float?, i: Byte, j: Long, k: Byte?): Unit {
+    override fun withDefaultValues(a: Boolean, b: UByte, c: Long, d: Float, e: Double, f: Int, g: String, h: Float?, i: Byte, j: Long, k: Byte?, l: UByte?): Unit {
         val gSliceMemory = PrimitiveArrayTools.borrowUtf8(g)
         
-        val returnVal = lib.MyOpaqueStruct_with_default_values(handle, a, FFIUint8(b), c, d, e, f, gSliceMemory.slice, h?.let { OptionFloat.some(it) } ?: OptionFloat.none(), i, j, k?.let { OptionByte.some(it) } ?: OptionByte.none());
+        val returnVal = lib.MyOpaqueStruct_with_default_values(handle, a, FFIUint8(b), c, d, e, f, gSliceMemory.slice, h?.let { OptionFloat.some(it) } ?: OptionFloat.none(), i, j, k?.let { OptionByte.some(it) } ?: OptionByte.none(), l?.let { OptionFFIUint8.some(FFIUint8(it)) } ?: OptionFFIUint8.none());
         try {
             
         } finally {

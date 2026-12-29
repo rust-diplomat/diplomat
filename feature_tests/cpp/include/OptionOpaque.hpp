@@ -53,6 +53,9 @@ namespace capi {
 
     bool OptionOpaque_option_opaque_argument(const somelib::capi::OptionOpaque* arg);
 
+    typedef struct OptionOpaque_option_enum_argument_result {union {somelib::capi::OptionEnum ok; }; bool is_ok;} OptionOpaque_option_enum_argument_result;
+    OptionOpaque_option_enum_argument_result OptionOpaque_option_enum_argument(somelib::capi::OptionEnum_option arg);
+
     typedef struct OptionOpaque_accepts_option_u8_result {union {uint8_t ok; }; bool is_ok;} OptionOpaque_accepts_option_u8_result;
     OptionOpaque_accepts_option_u8_result OptionOpaque_accepts_option_u8(somelib::diplomat::capi::OptionU8 arg, uint8_t sentinel);
 
@@ -144,6 +147,11 @@ inline void somelib::OptionOpaque::assert_integer(int32_t i) const {
 inline bool somelib::OptionOpaque::option_opaque_argument(somelib::diplomat::maybe_null<const somelib::OptionOpaque*> arg) {
     auto result = somelib::capi::OptionOpaque_option_opaque_argument(arg ? arg->AsFFI() : nullptr);
     return result;
+}
+
+inline std::optional<somelib::OptionEnum> somelib::OptionOpaque::option_enum_argument(std::optional<somelib::OptionEnum> arg = std::nullopt) {
+    auto result = somelib::capi::OptionOpaque_option_enum_argument(arg.has_value() ? (somelib::capi::OptionEnum_option{ { arg.value().AsFFI() }, true }) : (somelib::capi::OptionEnum_option{ {}, false }));
+    return result.is_ok ? std::optional<somelib::OptionEnum>(somelib::OptionEnum::FromFFI(result.ok)) : std::nullopt;
 }
 
 inline std::optional<uint8_t> somelib::OptionOpaque::accepts_option_u8(std::optional<uint8_t> arg, uint8_t sentinel) {

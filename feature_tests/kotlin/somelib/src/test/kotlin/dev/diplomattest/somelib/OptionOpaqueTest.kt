@@ -66,6 +66,7 @@ class OptionOpaqueTest {
     fun testOptionalParamsDefaultToNull() {
         assertNull(Foo.newOpt())
         assert(!OptionOpaque.optionOpaqueArgument())
+        assert(OptionOpaque.optionEnumArgument() == null)
         assertNull(OptionOpaque.acceptsOptionU8(sentinel = 123.toUByte()))
 
         val inner = OptionInputStruct.newFromParts(b = 7)

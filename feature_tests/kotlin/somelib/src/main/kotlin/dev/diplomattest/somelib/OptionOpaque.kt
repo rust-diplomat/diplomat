@@ -20,6 +20,7 @@ internal interface OptionOpaqueLib: Library {
     fun OptionOpaque_returns_some_self(handle: Pointer): Pointer?
     fun OptionOpaque_assert_integer(handle: Pointer, i: Int): Unit
     fun OptionOpaque_option_opaque_argument(arg: Pointer?): Byte
+    fun OptionOpaque_option_enum_argument(arg: OptionInt): OptionInt
     fun OptionOpaque_accepts_option_u8(arg: OptionFFIUint8, sentinel: FFIUint8): OptionFFIUint8
     fun OptionOpaque_accepts_option_enum(arg: OptionInt, sentinel: FFIUint8): OptionInt
     fun OptionOpaque_accepts_borrowing_option_struct(arg: BorrowingOptionStructNative): Unit
@@ -107,6 +108,15 @@ class OptionOpaque internal constructor (
             
             val returnVal = lib.OptionOpaque_option_opaque_argument(arg?.handle);
             return (returnVal > 0)
+        }
+        @JvmStatic
+        
+        fun optionEnumArgument(arg: OptionEnum? = null): OptionEnum? {
+            
+            val returnVal = lib.OptionOpaque_option_enum_argument(arg?.let { OptionInt.some(it.toNative()) } ?: OptionInt.none());
+            
+            val intermediateOption = returnVal.option() ?: return null
+            return OptionEnum.fromNative(intermediateOption)
         }
         @JvmStatic
         

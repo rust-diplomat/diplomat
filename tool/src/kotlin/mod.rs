@@ -1440,6 +1440,9 @@ returnVal.option() ?: return null
         let Some(value) = &param.attrs.default_value else {
             return is_optional.then(|| "null".into());
         };
+        if matches!(value, DefaultArgValue::OptionNone) {
+            return Some("null".into());
+        }
 
         let default = match inner {
             Type::Primitive(prim) => self.formatter.fmt_primitive_default_arg(*prim, value),
@@ -2827,6 +2830,7 @@ mod test {
                         #[diplomat::attr(*, default_value = 200)] i: DiplomatByte,
                         #[diplomat::attr(*, default_value = -9223372036854775808)] j: i64,
                         #[diplomat::attr(*, default_value = -5)] k: Option<i8>,
+                        #[diplomat::attr(*, default_value = None)] l: Option<u8>,
                     ) {
                         unimplemented!()
                     }

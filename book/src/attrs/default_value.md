@@ -20,7 +20,7 @@ Some backends support marking parameters with default values:
 ```rs
 impl Test {
     pub fn test(a : i32, b : i64,
-    #[diplomat::attr(supports=defaults, default_value=100)]
+    #[diplomat::attr(supports=default_args, default_value=100)]
     c : i64) {}
 }
 ```
@@ -36,5 +36,8 @@ Diplomat currently supports reading default values in the following formats:
 - 64-bit integers
 - 64-bit floats
 - Booleans
+- The bare identifier `None` for optional parameters
 
-You can set a default value to be any of these, regardless of the type of the parameter itself (although the compiler may complain).
+Use `#[diplomat::attr(supports = default_args, default_value = None)]` to let callers omit an optional argument. C++ uses `nullptr` for optional opaque parameters and `std::nullopt` for other optional parameters. Nanobind uses Python's `None`.
+
+Literal defaults must be compatible with the generated parameter type.
