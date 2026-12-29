@@ -10,8 +10,10 @@ use crate::hir::{
     TraitDef, Type, TypeDef, TypeId,
 };
 use quote::ToTokens;
+use syn::ext::IdentExt;
+use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
-use syn::Meta;
+use syn::{Expr, ExprLit, Lit, Meta, Token};
 
 pub use crate::ast::attrs::RenameAttr;
 
@@ -1656,6 +1658,44 @@ impl BasicAttributeValidator {
             ..Self::default()
         }
     }
+
+    /// Whether the tokens contain `feature = "x"` for an unstable feature `x`
+    fn mentions_unstable(&self, tokens: &impl ToTokens) -> bool {
+        let tokens = tokens.to_token_stream().to_string();
+        self.semver_unstable_features
+            .iter()
+            .any(|f| tokens.contains(&format!("feature = {f:?}")))
+    }
+
+    /// Whether a `cfg` predicate mentions an unstable feature under an even number of `not()`s: a
+    /// negated mention never makes it need the feature. `positive` is false under an odd number.
+    fn needs_unstable(&self, predicate: &Meta, positive: bool) -> syn::Result<bool> {
+        // `r#not` is the same as `not`
+        let name = |path: &syn::Path| path.get_ident().map(|ident| ident.unraw().to_string());
+        let list = match predicate {
+            Meta::Path(_) => return Ok(false),
+            Meta::NameValue(option) => {
+                return Ok(positive
+                    && name(&option.path).as_deref() == Some("feature")
+                    && matches!(
+                        &option.value,
+                        Expr::Lit(ExprLit { lit: Lit::Str(feature), .. })
+                            if self.semver_unstable_features.contains(&feature.value())
+                    ));
+            }
+            Meta::List(list) => list,
+        };
+        let positive = match name(&list.path).as_deref() {
+            Some("not") => !positive,
+            Some("all" | "any") => positive,
+            _ => return Ok(self.mentions_unstable(list)),
+        };
+        let args = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+        // Checks every argument, so that one that can't be parsed is always an error
+        args.iter().try_fold(false, |needs, arg| {
+            Ok(needs | self.needs_unstable(arg, positive)?)
+        })
+    }
 }
 
 impl AttributeValidator for BasicAttributeValidator {
@@ -1776,18 +1816,65 @@ impl AttributeValidator for BasicAttributeValidator {
         self.support
     }
     fn is_unstable(&self, cfg: &syn::Attribute) -> bool {
-        self.semver_unstable_features.iter().any(|f| {
-            // TODO(#1274): Improve this heuristic
-            cfg.to_token_stream()
-                .to_string()
-                .contains(&format!("feature = {f:?}"))
-        })
+        // TODO(#1274): This does not evaluate the predicate, so `any(feature = "x", unix)` counts as
+        // needing `x`. Predicates that `Meta` can't parse, such as `true`, count if they mention `x`.
+        cfg.parse_args::<Meta>()
+            .and_then(|predicate| self.needs_unstable(&predicate, true))
+            .unwrap_or_else(|_| self.mentions_unstable(cfg))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::AttributeValidator;
     use crate::hir;
+    use syn::parse::Parser;
+
+    #[test]
+    fn test_is_unstable() {
+        let mut validator = hir::BasicAttributeValidator::new("tests");
+        validator.semver_unstable_features = ["unstable".into(), "preview".into()].into();
+
+        for (predicate, expected) in [
+            (r#"feature = "unstable""#, true),
+            (r#"all(feature = "unstable", unix)"#, true),
+            (r#"any(feature = "unstable", feature = "other")"#, true),
+            (r#"not(not(feature = "unstable"))"#, true),
+            (
+                r#"any(feature = "unstable", not(feature = "unstable"))"#,
+                true,
+            ),
+            (r#"all(feature = "unstable", true)"#, true),
+            (r#"all(not(feature = "unstable"), any(false))"#, true),
+            (r#"r#feature = "unstable""#, true),
+            (r#"not(r#not(feature = "unstable"))"#, true),
+            (r#"unknown(feature = "unstable")"#, true),
+            (
+                r##"all(not(feature = "unstable"), feature = r"preview")"##,
+                true,
+            ),
+            (
+                r##"all(not(feature = "unstable"), r#all(feature = r"preview"))"##,
+                true,
+            ),
+            (r#"r#not(feature = "unstable")"#, false),
+            (
+                r#"all(not(feature = "unstable"), not(feature = "preview"))"#,
+                false,
+            ),
+            (r#"feature = "other""#, false),
+            (r#"not(feature = "unstable")"#, false),
+            (r#"all(unix, not(feature = "unstable"))"#, false),
+            (r#"not(any(feature = "unstable", unix))"#, false),
+            (r#"not(all(feature = "unstable", unix))"#, false),
+            (r#"target_os = "unstable""#, false),
+        ] {
+            let attrs = syn::Attribute::parse_outer
+                .parse_str(&format!("#[cfg({predicate})]"))
+                .unwrap();
+            assert_eq!(validator.is_unstable(&attrs[0]), expected, "{predicate}");
+        }
+    }
 
     macro_rules! uitest_lowering_attr {
         ($attrs:expr, $($file:tt)*) => {
