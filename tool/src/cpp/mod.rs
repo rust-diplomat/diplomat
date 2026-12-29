@@ -46,6 +46,7 @@ pub(crate) fn attr_support() -> BackendAttrSupport {
 
     a.namespacing = true;
     a.memory_sharing = true;
+    a.owned_slices = true;
     a.non_exhaustive_structs = false;
     a.method_overloading = true;
     a.utf8_strings = true;

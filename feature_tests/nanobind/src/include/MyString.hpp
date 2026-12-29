@@ -23,6 +23,8 @@ namespace capi {
 
     somelib::capi::MyString* MyString_new_unsafe(somelib::diplomat::capi::DiplomatStringView v);
 
+    somelib::capi::MyString* MyString_new_owned(somelib::diplomat::capi::DiplomatStringView v);
+
     somelib::capi::MyString* MyString_new_from_first(somelib::diplomat::capi::DiplomatStringsView v);
 
     somelib::capi::MyString* MyString_new_from_utf16(somelib::diplomat::capi::DiplomatStrings16View v);
@@ -60,6 +62,11 @@ inline somelib::diplomat::result<std::unique_ptr<somelib::MyString>, somelib::di
   }
     auto result = somelib::capi::MyString_new_unsafe({v.data(), v.size()});
     return somelib::diplomat::Ok<std::unique_ptr<somelib::MyString>>(std::unique_ptr<somelib::MyString>(somelib::MyString::FromFFI(result)));
+}
+
+inline std::unique_ptr<somelib::MyString> somelib::MyString::new_owned(std::string_view v) {
+    auto result = somelib::capi::MyString_new_owned({somelib::diplomat::copy_to_rust(v.data(), v.size()), v.size()});
+    return std::unique_ptr<somelib::MyString>(somelib::MyString::FromFFI(result));
 }
 
 inline std::unique_ptr<somelib::MyString> somelib::MyString::new_from_first(somelib::diplomat::span<const diplomat::string_view_for_slice> v) {

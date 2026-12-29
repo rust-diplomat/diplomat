@@ -8,6 +8,8 @@
 #include <variant>
 #include <vector>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <memory>
 #include <limits>
@@ -98,8 +100,23 @@ MAKE_SLICES_AND_OPTIONS(String16, char16_t)
 MAKE_SLICES_AND_OPTIONS(Strings, DiplomatStringView)
 MAKE_SLICES_AND_OPTIONS(Strings16, DiplomatString16View)
 
+uint8_t* diplomat_alloc(size_t size, size_t align);
+
 } // extern "C"
 } // namespace capi
+
+// Copies a slice into memory allocated by Rust, for when Rust takes ownership of it.
+template<typename T>
+inline T* copy_to_rust(const T* data, size_t len) {
+  if (len == 0) {
+    return nullptr;
+  }
+  uint8_t* copy = capi::diplomat_alloc(len * sizeof(T), alignof(T));
+  if (copy == nullptr) {
+    std::abort();
+  }
+  return static_cast<T*>(std::memcpy(copy, data, len * sizeof(T)));
+}
 
 extern "C" inline void somelib_diplomat_write_flush(capi::DiplomatWrite* w) {
   std::string* string = reinterpret_cast<std::string*>(w->context);
@@ -347,7 +364,7 @@ constexpr size_t dynamic_extent = std::numeric_limits<std::size_t>::max();
 template <class T, std::size_t Extent = dynamic_extent>
 class span {
 public:
-  constexpr span(T *data = nullptr, size_t size = Extent)
+  constexpr span(T *data = nullptr, size_t size = Extent == dynamic_extent ? 0 : Extent)
     : data_(data), size_(size) {}
 
   constexpr span(const span<T> &o)

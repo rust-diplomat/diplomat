@@ -680,6 +680,9 @@ class Float64Vec:
     def new_f64_be_bytes(v: Sequence[int]) -> Float64Vec: ...
 
     @staticmethod
+    def new_from_owned(v: Sequence[float]) -> Float64Vec: ...
+
+    @staticmethod
     def new_i16(v: Sequence[int]) -> Float64Vec: ...
 
     @staticmethod
@@ -814,6 +817,9 @@ class MyString:
 
     @staticmethod
     def new_from_utf16(v: Sequence["somelib::diplomat::basic_string_view_for_slice<char16_t, std::char_traits<char16_t> >"]) -> MyString: ...
+
+    @staticmethod
+    def new_owned(v: str) -> MyString: ...
 
     @staticmethod
     def new_unsafe(v: str) -> MyString: ...

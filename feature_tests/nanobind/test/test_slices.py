@@ -27,3 +27,8 @@ def test_slices():
 
     optional_l = [somelib.MyString("A"), None, somelib.MyString("C")]
     assert somelib.MyString.optional_slice_of_opaques(optional_l) == 'Some(MyString("A")) None Some(MyString("C")) '
+
+    assert somelib.MyString.new_owned("owned").borrow() == "owned"
+    assert somelib.MyString.new_owned("").borrow() == ""
+    assert list(somelib.Float64Vec.new_from_owned([1., 2., 3.]).asSlice) == [1., 2., 3.]
+    assert list(somelib.Float64Vec.new_from_owned([]).asSlice) == []

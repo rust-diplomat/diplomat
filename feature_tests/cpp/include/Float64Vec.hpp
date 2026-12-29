@@ -33,6 +33,8 @@ namespace capi {
 
     somelib::capi::Float64Vec* Float64Vec_new_f64_be_bytes(somelib::diplomat::capi::DiplomatU8View v);
 
+    somelib::capi::Float64Vec* Float64Vec_new_from_owned(somelib::diplomat::capi::DiplomatF64ViewMut v);
+
     somelib::diplomat::capi::DiplomatF64View Float64Vec_as_slice(const somelib::capi::Float64Vec* self);
 
     void Float64Vec_fill_slice(const somelib::capi::Float64Vec* self, somelib::diplomat::capi::DiplomatF64ViewMut v);
@@ -94,6 +96,11 @@ inline std::unique_ptr<somelib::Float64Vec> somelib::Float64Vec::new_usize(somel
 
 inline std::unique_ptr<somelib::Float64Vec> somelib::Float64Vec::new_f64_be_bytes(somelib::diplomat::span<const uint8_t> v) {
     auto result = somelib::capi::Float64Vec_new_f64_be_bytes({v.data(), v.size()});
+    return std::unique_ptr<somelib::Float64Vec>(somelib::Float64Vec::FromFFI(result));
+}
+
+inline std::unique_ptr<somelib::Float64Vec> somelib::Float64Vec::new_from_owned(somelib::diplomat::span<const double> v) {
+    auto result = somelib::capi::Float64Vec_new_from_owned({somelib::diplomat::copy_to_rust(v.data(), v.size()), v.size()});
     return std::unique_ptr<somelib::Float64Vec>(somelib::Float64Vec::FromFFI(result));
 }
 
