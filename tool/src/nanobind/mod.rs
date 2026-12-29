@@ -88,6 +88,7 @@ pub(crate) fn run<'cx>(
 
     // Output the C++ bindings we rely on
     conf.cpp_config.structs_always_mut_ref = true;
+    conf.cpp_config.copy_owned_slices = attr_support().owned_slices;
     let (cpp_files, cpp_errors) = cpp::run(tcx, &conf, docs);
 
     files.files.borrow_mut().extend(

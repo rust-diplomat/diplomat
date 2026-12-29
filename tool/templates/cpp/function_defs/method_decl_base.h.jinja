@@ -1,9 +1,12 @@
 {%- let show_defaults = !m.defaults_must_be_in_definition -%}
 
 {%- block pre_func %}{%- endblock -%}
-{% if !m.docs.is_empty() %}
+{% if !m.docs.is_empty() || m.owned_slice_doc.is_some() %}
   /**
    {{~ m.docs|prefix_trimmed("   * ")}}
+   {%- if let Some(doc) = m.owned_slice_doc %}
+   * {{ doc }}
+   {%- endif %}
    */
 {%- endif -%}
 {%- if let Some(deprecated) = m.deprecated %}

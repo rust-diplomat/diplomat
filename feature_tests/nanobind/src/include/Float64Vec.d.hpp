@@ -46,6 +46,10 @@ public:
 
   inline static std::unique_ptr<somelib::Float64Vec> new_f64_be_bytes(somelib::diplomat::span<const uint8_t> v);
 
+  /**
+
+   * Owned slice parameters are copied into memory allocated by Rust. The caller keeps its own data.
+   */
   inline static std::unique_ptr<somelib::Float64Vec> new_from_owned(somelib::diplomat::span<const double> v);
 
   inline somelib::diplomat::span<const double> as_slice() const DIPLOMAT_LIFETIME_BOUND;

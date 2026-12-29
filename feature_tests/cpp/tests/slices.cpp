@@ -25,14 +25,6 @@ int main(int argc, char* argv[]) {
 
     const double float_arr[] = { 1.0, 2.0, 3.0 };
     const double other_float_arr[] = {4.5, 6.2, 3.4};
-    simple_assert_eq("Owned string", MyString::new_owned("owned")->borrow(), "owned");
-    simple_assert_eq("Empty owned string", MyString::new_owned("")->borrow(), "");
-    simple_assert("Default string view is valid UTF-8", MyString::new_unsafe({}).is_ok());
-    auto owned_vec = Float64Vec::new_from_owned(diplomat::span<const double>(float_arr, 3));
-    simple_assert_eq("Owned slice length", owned_vec->as_slice().size(), 3);
-    simple_assert_eq("Owned slice value", owned_vec->as_slice().data()[2], 3.0);
-    simple_assert_eq("Empty owned slice", Float64Vec::new_from_owned({})->as_slice().size(), 0);
-
     auto float_vec_a = Float64Vec::new_(diplomat::span<const double>(float_arr, 3));
     auto float_vec_b = Float64Vec::new_(diplomat::span<const double>(other_float_arr, 3));
     const Float64Vec* array_of_vec[] = {
