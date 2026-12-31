@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-ac74f858.js";
+            window.path_to_searchindex_js = "../searchindex-e51773ba.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-548185b0.js"></script>
@@ -219,7 +219,7 @@ mod ffi {
     use std::fmt::Write;
 
 	#[diplomat::opaque]
-	#[diplomat::rust_link(basic_adder, Mod)]
+	#[diplomat::doc_link(basic_adder, Mod)]
     #[diplomat::demo(custom_func="adder_custom.mjs")]
 	pub struct AddResult;
 

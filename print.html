@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ac74f858.js";
+            window.path_to_searchindex_js = "searchindex-e51773ba.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-548185b0.js"></script>
@@ -910,7 +910,8 @@ as needed.</p>
 <h1 id="documentation"><a class="header" href="#documentation">Documentation</a></h1>
 <p>Some Diplomat backends support converting documentation comments into each language’s native comments. Rust doc syntax will be converted to markdown.</p>
 <p>A limited amount of intra-doc-links are supported: it is possible to link to custom <em>types</em> (but not methods or variants) using <code>[`FooBar`]</code> syntax, like Rust.</p>
-<p>Furthermore, you can use <code>#[diplomat::rust_link(path::to::rust::type, Struct)]</code> to autogenerate links for to published docs, which typically show up as a “For more information see &lt;link&gt;” at the bottom of the docs for the given item. Since Diplomat cannot do resolution on other crates, it relies on the <code>rust_link</code> annotation to provide the kind of Rust item or doc page being linked to. An additional <code>compact</code> parameter can be passed in case you wish to provide multiple <code>rust_link</code>s that are to be collapsed into a single “For more information see 1, 2, 3” line.</p>
+<p>Furthermore, you can use <code>#[diplomat::doc_link(path::to::rust::type, Struct)]</code> to autogenerate links for to published docs, which typically show up as a “See the &lt;link&gt; for more information.” at the bottom of the docs for the given item. Since Diplomat cannot do resolution on other crates, it relies on the <code>doc_link</code> annotation to provide the kind of Rust item or doc page being linked to. An additional <code>compact</code> parameter can be passed in case you wish to provide multiple <code>doc_link</code>s that are to be collapsed into a single “Additional information: 1, 2, 3” line.</p>
+<p><code>rust_link</code> is the older name for <code>doc_link</code> and still works.</p>
 <p>Put together, this might look something like the following:</p>
 <pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
 </span><span class="boring">fn main() {
@@ -919,39 +920,39 @@ mod ffi {
     use my_thingy::MyThingy;
 
     /// A Thingy
-    #[diplomat::rust_link(my_thingy::MyThingy, Struct)]
+    #[diplomat::doc_link(my_thingy::MyThingy, Struct)]
     #[diplomat::opaque]
     pub struct Thingy(MyThingy);
 
     #[diplomat::enum_convert(my_thingy::SpeedSetting)]
-    #[diplomat::rust_link(my_thingy::SpeedSetting, Enum)]
+    #[diplomat::doc_link(my_thingy::SpeedSetting, Enum)]
     pub enum SpeedSetting {
         Fast, Medium, Slow
     }
 
     #[diplomat::enum_convert(my_thingy::ThingyStatus)]
-    #[diplomat::rust_link(my_thingy::ThingyStatus, Enum)]
+    #[diplomat::doc_link(my_thingy::ThingyStatus, Enum)]
     pub enum ThingyStatus {
         Good,
         Bad
     }
 
     impl Thingy {
-        /// Make a [`MyThingy`]!
-        #[diplomat::rust_link(my_thingy::MyThingy::new, FnInStruct)]
+        /// Make a [`Thingy`]!
+        #[diplomat::doc_link(my_thingy::MyThingy::new, FnInStruct)]
         pub fn create(speed: SpeedSetting) -&gt; Box&lt;Thingy&gt; {
-            Box::new(Thingy(Thingy::new(speed.into())))
+            Box::new(Thingy(MyThingy::new(speed.into())))
         }
 
         /// Get the status
-        #[diplomat::rust_link(my_thingy::MyThingy::get_status, FnInStruct)]
+        #[diplomat::doc_link(my_thingy::MyThingy::get_status, FnInStruct)]
         pub fn get_status(&amp;self) -&gt; ThingyStatus {
             self.0.get_status().into()
         }
     }
 }
 <span class="boring">}</span></code></pre>
-<p>The full list of item kinds recognized by <code>rust_link</code> is:</p>
+<p>The full list of item kinds recognized by <code>doc_link</code> is:</p>
 <ul>
 <li><code>Struct</code></li>
 <li><code>StructField</code></li>
@@ -960,6 +961,7 @@ mod ffi {
 <li><code>EnumVariantField</code></li>
 <li><code>Trait</code></li>
 <li><code>FnInStruct</code></li>
+<li><code>FnInTypedef</code></li>
 <li><code>FnInEnum</code></li>
 <li><code>FnInTrait</code></li>
 <li><code>DefaultFnInTrait</code></li>
@@ -2005,7 +2007,7 @@ mod ffi {
     use std::fmt::Write;
 
 	#[diplomat::opaque]
-	#[diplomat::rust_link(basic_adder, Mod)]
+	#[diplomat::doc_link(basic_adder, Mod)]
 	pub struct AddResult;
 
 	impl AddResult {
@@ -2169,7 +2171,7 @@ mod ffi {
     use std::fmt::Write;
 
 	#[diplomat::opaque]
-	#[diplomat::rust_link(basic_adder, Mod)]
+	#[diplomat::doc_link(basic_adder, Mod)]
     #[diplomat::demo(custom_func="adder_custom.mjs")]
 	pub struct AddResult;
 
