@@ -65,7 +65,7 @@ mod ffi {
     use std::fmt::Write;
 
 	#[diplomat::opaque]
-	#[diplomat::rust_link(basic_adder, Mod)]
+	#[diplomat::doc_link(basic_adder, Mod)]
 	pub struct AddResult;
 
 	impl AddResult {

@@ -60,7 +60,7 @@ mod ffi {
     use std::fmt::Write;
 
 	#[diplomat::opaque]
-	#[diplomat::rust_link(basic_adder, Mod)]
+	#[diplomat::doc_link(basic_adder, Mod)]
     #[diplomat::demo(custom_func="adder_custom.mjs")]
 	pub struct AddResult;
 

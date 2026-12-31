@@ -75,11 +75,16 @@ impl Docs {
     fn get_rust_link(attrs: &[Attribute], attrs_location: &SpanLocation) -> Vec<RustLink> {
         attrs
             .iter()
-            .filter(|i| i.path().to_token_stream().to_string() == "diplomat :: rust_link")
+            .filter(|i| {
+                matches!(
+                    i.path().to_token_stream().to_string().as_str(),
+                    "diplomat :: rust_link" | "diplomat :: doc_link"
+                )
+            })
             .map(|i| {
                 i.parse_args().unwrap_or_else(|e| {
                     create_report(AstReport::new(
-                        "Could not read rust link".into(),
+                        "Could not read documentation link".into(),
                         Some(e.span().spanned_into(attrs_location)),
                         e.to_string(),
                         vec![ContextLocation::new(
@@ -152,7 +157,7 @@ impl Parse for RustLink {
             t => {
                 return Err(parse::Error::new(
                     ty_ident.span(),
-                    format!("Unknown rust_link doc type {t:?}"),
+                    format!("Unknown documentation link type {t:?}"),
                 ))
             }
         };
@@ -164,7 +169,12 @@ impl Parse for RustLink {
                 "normal" => RustLinkDisplay::Normal,
                 "compact" => RustLinkDisplay::Compact,
                 "hidden" => RustLinkDisplay::Hidden,
-                _ => return Err(parse::Error::new(display_ident.span(), "Unknown rust_link display style: Must be must be `normal`, `compact`, or `hidden`.")),
+                _ => {
+                    return Err(parse::Error::new(
+                        display_ident.span(),
+                        "Unknown documentation link display style: expected `normal`, `compact`, or `hidden`.",
+                    ))
+                }
             }
         } else {
             RustLinkDisplay::Normal
@@ -203,4 +213,57 @@ pub enum DocType {
     AssociatedTypeInTrait,
     AssociatedTypeInStruct,
     Typedef,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn doc_link_matches_rust_link() {
+        let modern: Vec<Attribute> = syn::parse_quote! {
+            #[diplomat::doc_link(api::Widget, Struct)]
+            #[diplomat::doc_link(api::Widget::new, FnInStruct, compact)]
+            #[diplomat::doc_link(api::Status, Enum, hidden)]
+        };
+        let legacy: Vec<Attribute> = syn::parse_quote! {
+            #[diplomat::rust_link(api::Widget, Struct)]
+            #[diplomat::rust_link(api::Widget::new, FnInStruct, compact)]
+            #[diplomat::rust_link(api::Status, Enum, hidden)]
+        };
+        let modern_docs = Docs::from_attrs(&modern, &SpanLocation::None);
+        let legacy_docs = Docs::from_attrs(&legacy, &SpanLocation::None);
+
+        assert_eq!(modern_docs.rust_links(), legacy_docs.rust_links());
+        assert_eq!(
+            modern_docs
+                .rust_links()
+                .iter()
+                .map(|link| link.display)
+                .collect::<Vec<_>>(),
+            [
+                RustLinkDisplay::Normal,
+                RustLinkDisplay::Compact,
+                RustLinkDisplay::Hidden,
+            ]
+        );
+    }
+
+    #[test]
+    fn mixed_doc_links_keep_source_order() {
+        let attrs: Vec<Attribute> = syn::parse_quote! {
+            #[diplomat::doc_link(api::First, Struct)]
+            #[diplomat::rust_link(api::Second, Enum)]
+            #[diplomat::doc_link(api::Third, Trait)]
+        };
+        let docs = Docs::from_attrs(&attrs, &SpanLocation::None);
+
+        assert_eq!(
+            docs.rust_links()
+                .iter()
+                .map(|link| link.path.to_string())
+                .collect::<Vec<_>>(),
+            ["api::First", "api::Second", "api::Third"]
+        );
+    }
 }
