@@ -479,6 +479,7 @@ impl AttributeInfo {
                         is_out = true;
                         return false;
                     } else if seg == "rust_link"
+                        || seg == "doc_link"
                         || seg == "out"
                         || seg == "attr"
                         || seg == "cfg"
@@ -497,7 +498,7 @@ impl AttributeInfo {
                     } else if seg == "config" {
                         panic!("#[diplomat::config] is restricted to top level types in lib.rs.");
                     } else {
-                        panic!("Only #[diplomat::opaque], #[diplomat::opaque_mut], and #[diplomat::rust_link] are supported: {seg:?}")
+                        panic!("Unsupported attribute: #[diplomat::{seg}]")
                     }
                 } else {
                     panic!("#[diplomat::foo] attrs have a single-segment path name")
@@ -850,6 +851,31 @@ mod tests {
         };
 
         prettyplease::unparse(&file)
+    }
+
+    #[test]
+    fn bridge_strips_doc_links() {
+        let expanded = gen_bridge(parse_quote! {
+            mod ffi {
+                #[diplomat::doc_link(api::Widget, Struct)]
+                pub struct Widget {}
+
+                #[diplomat::doc_link(api::Status, Enum)]
+                pub enum Status {
+                    Ready,
+                }
+
+                impl Widget {
+                    #[diplomat::doc_link(api::Widget::status, FnInStruct)]
+                    pub fn status(&self) -> Status {
+                        Status::Ready
+                    }
+                }
+            }
+        });
+
+        let expanded = pretty_print_code(expanded.to_token_stream());
+        assert!(!expanded.contains("doc_link"));
     }
 
     #[test]
