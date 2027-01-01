@@ -25,6 +25,31 @@ mod ffi {
     #[no_mangle]
     #[allow(deprecated)]
     extern "C" fn Bar_destroy<'b, 'a: 'b>(this: Box<Bar<'b, 'a>>) {}
+    #[allow(dead_code, deprecated)]
+    const _: () = {
+        const _: () = {
+            fn check<'__diplomat_short, 'b, 'a: 'b>(
+                x: &'__diplomat_short Bar<'b, 'a>,
+            ) -> &'__diplomat_short Bar<'__diplomat_short, 'a>
+            where
+                'b: '__diplomat_short,
+                'a: '__diplomat_short,
+            {
+                x
+            }
+        };
+        const _: () = {
+            fn check<'__diplomat_short, 'b, 'a: 'b>(
+                x: &'__diplomat_short Bar<'b, 'a>,
+            ) -> &'__diplomat_short Bar<'b, '__diplomat_short>
+            where
+                'a: '__diplomat_short,
+                '__diplomat_short: 'b,
+            {
+                x
+            }
+        };
+    };
     #[no_mangle]
     #[allow(deprecated)]
     extern "C" fn Foo_new<'a>(
@@ -46,4 +71,17 @@ mod ffi {
     #[no_mangle]
     #[allow(deprecated)]
     extern "C" fn Foo_destroy<'a>(this: Box<Foo<'a>>) {}
+    #[allow(dead_code, deprecated)]
+    const _: () = {
+        const _: () = {
+            fn check<'__diplomat_short, 'a>(
+                x: &'__diplomat_short Foo<'a>,
+            ) -> &'__diplomat_short Foo<'__diplomat_short>
+            where
+                'a: '__diplomat_short,
+            {
+                x
+            }
+        };
+    };
 }

@@ -1,0 +1,11 @@
+error: lifetime may not live long enough
+ --> tests/borrow_check/fail/one_outlives_hold.rs:6:5
+  |
+5 | fn transitivity<'h, 'n>(hold: &'h One<'h>, nohold: &'n One<'n>) -> DiplomatBox<One<'n>> {
+  |                 --  -- lifetime `'n` defined here
+  |                 |
+  |                 lifetime `'h` defined here
+6 |     One::transitivity(hold, nohold)
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function was supposed to return data with lifetime `'n` but it is returning data with lifetime `'h`
+  |
+  = help: consider adding the following bound: `'h: 'n`

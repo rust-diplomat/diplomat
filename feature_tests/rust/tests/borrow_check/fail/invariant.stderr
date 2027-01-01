@@ -1,0 +1,15 @@
+error: lifetime may not live long enough
+ --> tests/borrow_check/fail/invariant.rs:7:5
+  |
+4 | fn shorten<'short, 'long: 'short>(
+  |            ------  ----- lifetime `'long` defined here
+  |            |
+  |            lifetime `'short` defined here
+...
+7 |     holder
+  |     ^^^^^^ function was supposed to return data with lifetime `'long` but it is returning data with lifetime `'short`
+  |
+  = help: consider adding the following bound: `'short: 'long`
+  = note: requirement occurs because of the type `StoredBorrowHolder<'_>`, which makes the generic argument `'_` invariant
+  = note: the struct `StoredBorrowHolder<'a>` is invariant over the parameter `'a`
+  = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance

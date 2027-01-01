@@ -1,0 +1,8 @@
+error[E0515]: cannot return value referencing local variable `opaque`
+ --> tests/borrow_check/fail/optional_borrow_outlives_owner.rs:7:5
+  |
+7 |     opaque.returns_some_self()
+  |     ------^^^^^^^^^^^^^^^^^^^^
+  |     |
+  |     returns a value referencing data owned by the current function
+  |     `opaque` is borrowed here

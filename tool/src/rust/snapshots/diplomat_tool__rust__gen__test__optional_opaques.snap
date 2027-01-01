@@ -1,0 +1,59 @@
+---
+source: tool/src/rust/gen.rs
+expression: "gen_type(quote!\n{\n    #[diplomat::bridge] mod ffi\n    {\n        #[diplomat::opaque] struct Bar(i32); #[diplomat::opaque_mut] struct\n        Foo(Bar); impl Foo\n        {\n            pub fn new() -> Option<Box<Foo>> { unimplemented!() } pub fn\n            bar<'a>(&'a self) -> Option<&'a Bar> { unimplemented!() } pub fn\n            bar_mut<'a>(&'a mut self) -> Option<&'a mut Bar>\n            { unimplemented!() } pub fn try_bar<'a>(&'a self) ->\n            Result<Option<&'a Bar>, ()> { unimplemented!() } pub fn\n            take(&self, bar: Option<&Bar>) -> bool { unimplemented!() }\n        }\n    }\n}, \"Foo\")"
+---
+#[repr(C)]
+pub struct Foo {
+    // Lives in the library's memory, so it is only ever reached through `&`, `&mut`
+    // or `DiplomatBox`. Not `Send`, `Sync` or `Unpin`: the library does not say
+    // whether that would be safe.
+    _private: [u8; 0],
+    _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
+}
+
+impl Foo {
+    pub fn new() -> Option<crate::DiplomatBox<crate::Foo>> {
+        // Safety: `Box` returns are null for `None`, and the caller owns them.
+        unsafe { core::ptr::NonNull::new(Foo_new()).map(|ptr| crate::DiplomatBox::from_raw(ptr.as_ptr())) }
+    }
+
+    pub fn bar<'a>(&'a self) -> Option<&'a crate::Bar> {
+        // Safety: Borrowed returns are null for `None`, and live as long as the signature says.
+        unsafe { Foo_bar(self).as_ref() }
+    }
+
+    pub fn bar_mut<'a>(&'a mut self) -> Option<&'a mut crate::Bar> {
+        // Safety: Borrowed returns are null for `None`, and live as long as the signature says.
+        unsafe { Foo_bar_mut(self).as_mut() }
+    }
+
+    pub fn try_bar<'a>(&'a self) -> Result<Option<&'a crate::Bar>, ()> {
+        // Safety: Borrowed returns are null for `None`, and live as long as the signature says.
+        unsafe { Foo_try_bar(self) }
+            .into_result()
+            .map(|ok| unsafe { ok.as_ref() })
+    }
+
+    pub fn take(&self, bar: Option<&crate::Bar>) -> bool {
+        unsafe { Foo_take(self, bar.map_or(core::ptr::null(), |bar| bar as *const _)) }
+    }
+}
+
+extern "C" {
+    fn Foo_new() -> *mut crate::Foo;
+    fn Foo_bar(this: *const Foo) -> *const crate::Bar;
+    fn Foo_bar_mut(this: *mut Foo) -> *mut crate::Bar;
+    fn Foo_try_bar(this: *const Foo) -> crate::DiplomatResult<*const crate::Bar, ()>;
+    fn Foo_take(this: *const Foo, bar: *const crate::Bar) -> bool;
+}
+
+// Safety: `Foo_destroy` frees a `Box<Foo>` returned by the library.
+unsafe impl crate::DiplomatOpaque for Foo {
+    unsafe fn destroy(ptr: *mut Self) {
+        Foo_destroy(ptr)
+    }
+}
+
+extern "C" {
+    fn Foo_destroy(this: *mut Foo);
+}

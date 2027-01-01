@@ -1,5 +1,6 @@
 ---
 source: core/src/hir/type_context.rs
+assertion_line: 2253
 expression: tcx
 ---
 TypeContext {
@@ -461,6 +462,7 @@ TypeContext {
                 optioned: false,
                 results: [],
             },
+            invariant: false,
         },
     ],
     enums: [],

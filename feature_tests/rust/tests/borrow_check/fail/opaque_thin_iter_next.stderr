@@ -1,0 +1,12 @@
+error[E0597]: `iter` does not live long enough
+  --> tests/borrow_check/fail/opaque_thin_iter_next.rs:10:13
+   |
+ 9 |     let mut iter = vec.iter();
+   |         -------- binding `iter` declared here
+10 |     let _ = iter.next();
+   |             ^^^^ borrowed value does not live long enough
+11 | }
+   | -
+   | |
+   | `iter` dropped here while still borrowed
+   | borrow might be used here, when `iter` is dropped and runs the `Drop` code for type `DiplomatBox`

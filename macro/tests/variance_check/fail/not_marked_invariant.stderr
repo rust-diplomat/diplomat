@@ -1,0 +1,16 @@
+error: lifetime may not live long enough
+ --> tests/variance_check/fail/not_marked_invariant.rs:6:16
+  |
+3 | #[diplomat::bridge]
+  | -------------------
+  | |
+  | lifetime `'__diplomat_short` defined here
+  | lifetime `'a` defined here
+...
+6 |     pub struct Holder<'a>(core::cell::RefCell<&'a u8>);
+  |                ^^^^^^ function was supposed to return data with lifetime `'a` but it is returning data with lifetime `'__diplomat_short`
+  |
+  = help: consider adding the following bound: `'__diplomat_short: 'a`
+  = note: requirement occurs because of the type `Holder<'_>`, which makes the generic argument `'_` invariant
+  = note: the struct `Holder<'a>` is invariant over the parameter `'a`
+  = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance

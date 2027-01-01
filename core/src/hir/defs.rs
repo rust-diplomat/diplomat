@@ -112,6 +112,11 @@ pub struct OpaqueDef {
     /// The ABI name of the generated destructor
     pub dtor_abi_name: IdentBuf,
     pub usage: TypingUseInfo,
+    /// Whether the type is marked `#[diplomat::invariant]`. Otherwise its lifetimes
+    /// can be shortened, as for a type holding only `&'a T`: `#[diplomat::bridge]`
+    /// has rustc check that in the library, so backends that track lifetimes can
+    /// rely on it.
+    pub invariant: bool,
 }
 
 /// The enum type.
@@ -279,6 +284,7 @@ impl OpaqueDef {
             special_method_presence,
             dtor_abi_name,
             usage: Default::default(),
+            invariant: false,
         }
     }
 }

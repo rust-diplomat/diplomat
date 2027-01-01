@@ -497,6 +497,7 @@ declared_types:
       dtor_abi_name:
         - OpaqueStruct_destroy
         - ~
+      invariant: false
 declared_traits: {}
 declared_functions:
   ? - other_test_function

@@ -432,7 +432,7 @@ impl<'ast> LoweringContext<'ast> {
         };
         let lifetimes = self.lower_type_lifetime_env(&ast_opaque.lifetimes);
 
-        let def = OpaqueDef::new(
+        let mut def = OpaqueDef::new(
             Docs::from_ast(
                 &ast_opaque.docs,
                 self.attr_validator.as_ref(),
@@ -445,6 +445,7 @@ impl<'ast> LoweringContext<'ast> {
             special_method_presence,
             dtor_abi_name?,
         );
+        def.invariant = ast_opaque.invariant;
         self.attr_validator.validate(
             &def.attrs,
             AttributeContext::Type(TypeDef::from(&def)),

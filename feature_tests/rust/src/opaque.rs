@@ -13,6 +13,11 @@ impl Opaque {
         unsafe { crate::DiplomatBox::from_raw(Opaque_new()) }
     }
 
+    pub fn try_from_utf8(input: &[u8]) -> Option<crate::DiplomatBox<crate::Opaque>> {
+        // Safety: `Box` returns are null for `None`, and the caller owns them.
+        unsafe { core::ptr::NonNull::new(Opaque_try_from_utf8(crate::DiplomatSlice::new(input))).map(|ptr| crate::DiplomatBox::from_raw(ptr.as_ptr())) }
+    }
+
     pub fn from_str(input: &str) -> crate::DiplomatBox<crate::Opaque> {
         // Safety: `Box` returns are never null, and the caller owns them.
         unsafe { crate::DiplomatBox::from_raw(Opaque_from_str(crate::DiplomatSlice::new(input.as_bytes()))) }
@@ -29,6 +34,7 @@ impl Opaque {
 
 extern "C" {
     fn Opaque_new() -> *mut crate::Opaque;
+    fn Opaque_try_from_utf8(input: crate::DiplomatSlice<u8>) -> *mut crate::Opaque;
     fn Opaque_from_str(input: crate::DiplomatSlice<u8>) -> *mut crate::Opaque;
     fn Opaque_returns_usize() -> usize;
     fn Opaque_returns_imported() -> crate::ImportedStruct;
