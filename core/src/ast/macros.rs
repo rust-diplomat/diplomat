@@ -9,7 +9,7 @@ use syn::{
     braced, bracketed,
     buffer::{Cursor, TokenBuffer},
     parenthesized,
-    parse::{self, Parse, ParseStream},
+    parse::{self, Parse, ParseStream, Parser},
     token, Error, Ident, ImplItem, ImplItemMacro, Item, ItemMacro, Token,
 };
 
@@ -143,15 +143,23 @@ define_macro_fragments! {
     Lifetime(syn::Lifetime),
     Literal(syn::Lit),
     Meta(syn::Meta),
-    // TODO:
     Pat(syn::Pat),
-    // TODO:
-    // PatParam()
     Path(syn::Path),
     Stmt(syn::Stmt),
     TokenTree(proc_macro2::TokenTree),
     Ty(syn::Type),
     Vis(syn::Visibility)
+}
+
+impl MacroFrag {
+    fn substitute(&self, tokens: &mut TokenStream) {
+        if let Self::Pat(pat @ syn::Pat::Or(_)) = self {
+            // Keep the captured pattern together, including in contexts like a let binding.
+            token::Paren::default().surround(tokens, |inner| pat.to_tokens(inner));
+        } else {
+            self.to_tokens(tokens);
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -175,20 +183,12 @@ impl Parse for MacroIdent {
 
 /// Hack to read information from the TokenTree while saving the rest to be later copied into a buffer.
 /// Will attempt to read `T`, and on a success all of the unread tokens after the stream will be written to `remaining`.
-struct ParsePartial<T: Parse> {
+struct ParsePartial<T> {
     item: T,
     remaining: TokenStream,
 }
 
-impl<T: Parse> Parse for ParsePartial<T> {
-    fn parse(input: ParseStream) -> syn::Result<Self> {
-        let item = input.parse::<T>()?;
-        let remaining = input.parse()?;
-        Ok(Self { item, remaining })
-    }
-}
-
-impl<T: Parse> ParsePartial<T>
+impl<T> ParsePartial<T>
 where
     MacroFrag: From<T>,
 {
@@ -196,9 +196,25 @@ where
         i: &MacroIdent,
         cursor: &Cursor,
         args: &mut HashMap<Ident, MacroFrag>,
-    ) -> syn::Result<TokenBuffer> {
-        let out = syn::parse2::<ParsePartial<T>>(cursor.token_stream())?;
+    ) -> syn::Result<TokenBuffer>
+    where
+        T: Parse,
+    {
+        Self::try_parse_with(T::parse, i, cursor, args)
+    }
 
+    fn try_parse_with(
+        parse: fn(ParseStream) -> syn::Result<T>,
+        i: &MacroIdent,
+        cursor: &Cursor,
+        args: &mut HashMap<Ident, MacroFrag>,
+    ) -> syn::Result<TokenBuffer> {
+        let out = (|input: ParseStream| {
+            let item = parse(input)?;
+            let remaining = input.parse()?;
+            Ok(Self { item, remaining })
+        })
+        .parse2(cursor.token_stream())?;
         args.insert(i.ident.clone(), MacroFrag::from(out.item));
 
         let buf = TokenBuffer::new2(out.remaining);
@@ -277,10 +293,17 @@ impl MacroUse {
                         c = buf.begin();
                     }
                     "pat" => {
-                        return Err(Error::new(
-                            c.span(),
-                            format!("${}:pat MacroFragSpec currently unsupported.", i.ident),
-                        ));
+                        buf = ParsePartial::try_parse_with(
+                            syn::Pat::parse_multi_with_leading_vert,
+                            i,
+                            &c,
+                            args,
+                        )?;
+                        c = buf.begin();
+                    }
+                    "pat_param" => {
+                        buf = ParsePartial::try_parse_with(syn::Pat::parse_single, i, &c, args)?;
+                        c = buf.begin();
                     }
                     "path" => {
                         buf = ParsePartial::<syn::Path>::try_parse(i, &c, args)?;
@@ -561,7 +584,7 @@ impl MacroDef {
                 TokenTree::Punct(p) if p.as_char() == '$' => {
                     if let Some((tt, next)) = next.token_tree() {
                         if let TokenTree::Ident(i) = tt {
-                            matched.args[&i].to_tokens(&mut stream);
+                            matched.args[&i].substitute(&mut stream);
                             c = next;
                         } else {
                             create_report(AstReport::new(
@@ -611,7 +634,7 @@ impl MacroDef {
                 TokenTree::Punct(punct) if punct.as_char() == '$' => {
                     if let Some((tt, next)) = next.token_tree() {
                         if let TokenTree::Ident(i) = tt {
-                            matched.args[&i].to_tokens(&mut stream);
+                            matched.args[&i].substitute(&mut stream);
                             c = next;
                         } else {
                             create_report(AstReport::new(
@@ -694,5 +717,88 @@ impl<T: Parse> Parse for ItemList<T> {
         }
 
         Ok(Self { items })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quote::quote;
+
+    #[test]
+    fn pat_expands_before_fat_arrow() {
+        let def: MacroDef = syn::parse_quote! {
+            ($p:pat => $e:expr) => {
+                fn example() {
+                    let $p = $e;
+                    match Some($e) {
+                        Some($p) => (),
+                        _ => (),
+                    }
+                    match $e { $p => (), _ => () }
+                }
+            };
+        };
+
+        let leading_vert = quote!(| A);
+        for (pattern, expected) in [
+            (quote!(A), quote!(A)),
+            (quote!(A | B), quote!((A | B))),
+            (leading_vert.clone(), quote!((#leading_vert))),
+        ] {
+            let matched = MacroUse::parse(&def, quote!(#pattern => value())).unwrap();
+            let expanded = def.evaluate_buf(matched, &SpanLocation::None).to_string();
+            syn::parse_str::<syn::ItemFn>(&expanded).unwrap();
+            assert_eq!(
+                expanded,
+                quote! {
+                    fn example() {
+                        let #expected = value();
+                        match Some(value()) {
+                            Some(#expected) => (),
+                            _ => (),
+                        }
+                        match value() { #expected => (), _ => () }
+                    }
+                }
+                .to_string()
+            );
+        }
+    }
+
+    #[test]
+    fn pat_and_pat_param_leave_following_separators() {
+        let def: MacroDef = syn::parse_quote! {
+            ($left:pat_param | $right:pat, $name:ident) => {
+                fn $name() { match value() { $left | $right => (), _ => (), } }
+            };
+        };
+        let matched = MacroUse::parse(&def, quote!(Some(A | B) | None, example)).unwrap();
+        let expanded = def.evaluate_buf(matched, &SpanLocation::None);
+        assert_eq!(
+            expanded.to_string(),
+            quote! {
+                fn example() {
+                    match value() {
+                        Some(A | B) | None => (),
+                        _ => (),
+                    }
+                }
+            }
+            .to_string()
+        );
+    }
+
+    #[test]
+    fn pat_rejects_malformed_input() {
+        let pat: MacroDef = syn::parse_quote! { ($p:pat) => {}; };
+        for input in [quote!(A |), quote!(|| A), "| | A".parse().unwrap()] {
+            assert!(MacroUse::parse(&pat, input).is_err());
+        }
+
+        let pat_param: MacroDef = syn::parse_quote! { ($p:pat_param) => {}; };
+        for input in [quote!(A | B), quote!(| A)] {
+            assert!(MacroUse::parse(&pat_param, input).is_err());
+        }
     }
 }
