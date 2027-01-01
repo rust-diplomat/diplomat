@@ -94,39 +94,33 @@ class Person {
 
 When exposing your library over FFI, most of the main types will probably end up being "opaque".
 
-# Returning references to inner data
+# Returning a reference to an opaque wrapper
 
-A getter can return a reference to a field that is itself exposed as an opaque type. In the example below, the field gives a `&super::Address`, but the method has to return a reference to the opaque type `Address` that wraps it. Mark the opaque type with `#[diplomat::transparent_convert]` to turn the first into the second:
+Use `#[diplomat::transparent_convert]` on an opaque wrapper when a getter needs to return `&Wrapper` and you have a reference to the inner value.
+The attribute requires exactly one field and adds `#[repr(transparent)]`.
+It generates a `pub(crate)` function, `Wrapper::transparent_convert`, that takes a shared reference to the field's type and returns a shared reference to the wrapper with the same lifetime.
 
 ```rust
-pub struct Address {
-    pub city: String,
-}
-
-pub struct Person {
-    pub address: Address,
-}
-
 #[diplomat::bridge]
 mod ffi {
     #[diplomat::opaque]
     #[diplomat::transparent_convert]
-    pub struct Address(super::Address);
+    pub struct Value(u32);
 
     #[diplomat::opaque]
-    pub struct Person(super::Person);
+    pub struct Container(pub(crate) u32);
 
-    impl Person {
-        pub fn address<'a>(&'a self) -> &'a Address {
-            Address::transparent_convert(&self.0.address)
+    impl Container {
+        pub fn create(value: u32) -> Box<Self> {
+            Box::new(Self(value))
+        }
+
+        pub fn get_value<'a>(&'a self) -> &'a Value {
+            Value::transparent_convert(&self.0)
         }
     }
 }
 ```
-
-`transparent_convert` adds `#[repr(transparent)]` to the type and generates a `pub(crate)` function `transparent_convert()`, which turns a reference to the inner field into a reference to the opaque type. Nothing is copied or allocated. The result borrows from the original value (see [Lifetimes](../lifetimes.md)). The opaque type must have exactly one field.
-
-The function can also be passed to `map()`. If `self.0` is an iterator over `&super::Address`, `self.0.next().map(Address::transparent_convert)` gives an `Option<&Address>`.
 
 # Boxes are return-only
 
