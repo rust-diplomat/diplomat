@@ -251,6 +251,11 @@ namespace nanobind::detail
             if constexpr (is_ndarray_scalar_v<T>) {
                 auto caster = make_caster<nb::ndarray<T, ndim<1>>>();
                 if (caster.from_python(src, local_flags, cleanup)) {
+                    // A span has no stride, so it can't refer to the elements of a strided array. We don't copy them
+                    // here: Rust may borrow the slice for longer than this call, which is how long a copy would live.
+                    if (caster.value.shape(0) > 1 && caster.value.stride(0) != 1) {
+                        return false;
+                    }
                     // Create a span from the array data
                     value = somelib::diplomat::span<T, E>(caster.value.data(), caster.value.shape(0));
                     return true;
