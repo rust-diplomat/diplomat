@@ -141,8 +141,8 @@ pub mod ffi {
             ))
         }
 
-        #[diplomat::attr(any(supports = memory_sharing, not(supports = owned_slices)), disable)]
-        #[diplomat::attr(auto, constructor)]
+        #[diplomat::cfg(supports = owned_slices)]
+        #[diplomat::attr(all(supports = constructors, not(supports = memory_sharing)), constructor)]
         pub fn new_from_owned(v: Box<[f64]>) -> Box<Float64Vec> {
             Box::new(Self(v.into()))
         }

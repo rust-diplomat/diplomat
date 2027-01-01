@@ -18,6 +18,7 @@ void add_MyString_binding(nb::module_ mod) {
         .def_static("get_static_str", &somelib::MyString::get_static_str)
         .def_static("new_from_first", std::move(maybe_op_unwrap(&somelib::MyString::new_from_first)), "v"_a)
         .def_static("new_from_utf16", std::move(maybe_op_unwrap(&somelib::MyString::new_from_utf16)), "v"_a)
+        .def_static("new_owned", std::move(maybe_op_unwrap(&somelib::MyString::new_owned)), "v"_a)
         .def_static("new_unsafe", std::move(maybe_op_unwrap(&somelib::MyString::new_unsafe)), "v"_a)
         .def_static("optional_slice_of_opaques", &somelib::MyString::optional_slice_of_opaques, "sl"_a)
         .def_static("other_opaque_type", &somelib::MyString::other_opaque_type, "other"_a)

@@ -86,6 +86,7 @@ pub struct MethodInfo<'a> {
     /// If the method returns a writeable, the info for that
     writeable_info: Option<MethodWriteableInfo<'a>>,
     docs: String,
+    owned_slice_doc: Option<&'static str>,
     deprecated: Option<&'a str>,
     extra_impl_code: ExtraCode,
 }
@@ -726,6 +727,7 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
         }
 
         let mut param_validations = Vec::new();
+        let mut owned_slice_doc = None;
         let mut returns_utf8_err = false;
         let mut defaults_must_be_in_definition = false;
 
@@ -768,11 +770,34 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
             let param_name = decls.var_name.clone();
             param_decls.push(decls);
             if matches!(
-                param.ty,
-                Type::Slice(hir::Slice::Str(_, hir::StringEncoding::Utf8))
+                param.ty.unwrap_option(),
+                Type::Slice(Slice::Str(None, _) | Slice::Primitive(MaybeOwn::Own, _))
             ) {
+                owned_slice_doc = Some("This uses the Diplomat 'owned slice' API under the hood, passing ownership to Rust, but will still copy the slice first into a Rust heap type.");
+            }
+            let utf8_str = match &param.ty {
+                Type::Slice(Slice::Str(Some(_), hir::StringEncoding::Utf8)) => {
+                    Some((String::new(), param_name.to_string()))
+                }
+                Type::Slice(Slice::Str(None, hir::StringEncoding::Utf8)) => {
+                    Some((format!("!{param_name}.empty() && "), param_name.to_string()))
+                }
+                Type::DiplomatOption(inner)
+                    if matches!(
+                        **inner,
+                        Type::Slice(Slice::Str(None, hir::StringEncoding::Utf8))
+                    ) =>
+                {
+                    Some((
+                        format!("{param_name}.has_value() && !{param_name}.value().empty() && "),
+                        format!("{param_name}.value()"),
+                    ))
+                }
+                _ => None,
+            };
+            if let Some((condition, str)) = utf8_str {
                 param_validations.push(format!(
-                    "if (!{lib_name_ns_prefix}diplomat::capi::diplomat_is_utf8_str({param_name}.data(), {param_name}.size())) {{\n  return {lib_name_ns_prefix}diplomat::Err<{lib_name_ns_prefix}diplomat::Utf8Error>();\n}}",
+                    "if ({condition}!{lib_name_ns_prefix}diplomat::capi::diplomat_is_utf8_str({str}.data(), {str}.size())) {{\n  return {lib_name_ns_prefix}diplomat::Err<{lib_name_ns_prefix}diplomat::Utf8Error>();\n}}",
                 ));
                 returns_utf8_err = true;
             }
@@ -928,6 +953,7 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
             c_to_cpp_return_expression,
             writeable_info,
             docs: self.formatter.fmt_docs(&method.docs, &method.attrs),
+            owned_slice_doc,
             deprecated: method.attrs.deprecated.as_deref(),
             extra_impl_code: self.impl_extra_code_from_attrs(&method.attrs.custom_extra_code),
         })
@@ -991,7 +1017,13 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
             Type::Slice(hir::Slice::Str(_, encoding)) => self.formatter.fmt_borrowed_str(encoding),
             Type::Slice(hir::Slice::Primitive(b, p)) => {
                 let ret = self.formatter.fmt_primitive_as_c(p);
-                let ret = self.formatter.fmt_borrowed_slice(&ret, b.mutability());
+                // Owned slices get copied, so they can be passed in as const.
+                let mutability = if b.is_owned() {
+                    Mutability::Immutable
+                } else {
+                    b.mutability()
+                };
+                let ret = self.formatter.fmt_borrowed_slice(&ret, mutability);
                 ret.into_owned().into()
             }
             Type::Slice(hir::Slice::Strs(encoding)) => format!(
@@ -1354,6 +1386,14 @@ impl<'ccx, 'tcx: 'ccx> ItemGenContext<'ccx, 'tcx, '_> {
                 )
             )
             .into(),
+            Type::Slice(Slice::Str(None, _) | Slice::Primitive(MaybeOwn::Own, _)) => {
+                if method_abi_name.is_none() {
+                    self.errors.push_error(
+                        "Owned slices in struct fields are not supported in nanobind".into(),
+                    );
+                }
+                format!("{{{lib_name_ns_prefix}diplomat::copy_to_rust({cpp_name}.data(), {cpp_name}.size()), {cpp_name}.size()}}").into()
+            }
             Type::Slice(..) => format!("{{{cpp_name}.data(), {cpp_name}.size()}}").into(),
             Type::DiplomatOption(ref inner) => {
                 let conversion = self.gen_cpp_to_c_for_type(

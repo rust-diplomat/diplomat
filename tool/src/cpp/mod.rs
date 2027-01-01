@@ -22,6 +22,9 @@ pub struct CppConfig {
     /// Should the value constructors of `diplomat::Ok` and `diplomat::Err` be `explicit`?
     /// Defaults to false because enabling this breaks C++ code that relies on implicit conversion.
     pub explicit_ok_err_constructors: bool,
+    /// Emit the runtime helpers for nanobind's owned slice parameters.
+    #[serde(skip)]
+    pub(crate) copy_owned_slices: bool,
 }
 
 impl CppConfig {
@@ -103,6 +106,7 @@ pub(crate) fn run<'tcx>(
         fn_prefix: &'a str,
         lib_name: Option<&'a str>,
         explicit_ok_err_constructors: bool,
+        copy_owned_slices: bool,
     }
     let lib_name = config.shared_config.lib_name.as_deref();
     let include_guard_prefix = lib_name
@@ -114,6 +118,7 @@ pub(crate) fn run<'tcx>(
         fn_prefix: &fn_prefix,
         lib_name,
         explicit_ok_err_constructors: config.cpp_config.explicit_ok_err_constructors,
+        copy_owned_slices: config.cpp_config.copy_owned_slices,
     };
     files.add_file("diplomat_runtime.hpp".into(), runtime.to_string());
 

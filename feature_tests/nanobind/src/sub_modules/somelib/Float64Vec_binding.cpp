@@ -25,6 +25,7 @@ void add_Float64Vec_binding(nb::module_ mod) {
         .def_static("new", std::move(maybe_op_unwrap(&somelib::Float64Vec::new_)), "v"_a)
         .def_static("new_bool", std::move(maybe_op_unwrap(&somelib::Float64Vec::new_bool)), "v"_a)
         .def_static("new_f64_be_bytes", std::move(maybe_op_unwrap(&somelib::Float64Vec::new_f64_be_bytes)), "v"_a)
+        .def_static("new_from_owned", std::move(maybe_op_unwrap(&somelib::Float64Vec::new_from_owned)), "v"_a)
         .def_static("new_i16", std::move(maybe_op_unwrap(&somelib::Float64Vec::new_i16)), "v"_a)
         .def_static("new_isize", std::move(maybe_op_unwrap(&somelib::Float64Vec::new_isize)), "v"_a)
         .def_static("new_u16", std::move(maybe_op_unwrap(&somelib::Float64Vec::new_u16)), "v"_a)

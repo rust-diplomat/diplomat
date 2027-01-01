@@ -12,6 +12,11 @@
 {{m.extra_impl_code.pre}}
 {% endif -%}
 
+{% if declaration -%}
+{% if let Some(doc) = m.owned_slice_doc -%}
+/** {{ doc }} */
+{% endif -%}
+{% endif -%}
 inline {##}
 {{- return_ty }} {##}
 {%- block domain -%}{%- endblock -%}{{ method_name -}}

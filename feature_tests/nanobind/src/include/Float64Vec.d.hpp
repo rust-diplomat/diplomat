@@ -46,6 +46,12 @@ public:
 
   inline static std::unique_ptr<somelib::Float64Vec> new_f64_be_bytes(somelib::diplomat::span<const uint8_t> v);
 
+  /**
+
+   * This uses the Diplomat 'owned slice' API under the hood, passing ownership to Rust, but will still copy the slice first into a Rust heap type.
+   */
+  inline static std::unique_ptr<somelib::Float64Vec> new_from_owned(somelib::diplomat::span<const double> v);
+
   inline somelib::diplomat::span<const double> as_slice() const DIPLOMAT_LIFETIME_BOUND;
 
   inline void set_value(somelib::diplomat::span<const double> new_slice);
