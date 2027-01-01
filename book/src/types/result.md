@@ -1,6 +1,6 @@
 # Result types
 
-Result types are returned by using [`Result<T, E>`](https://docs.rs/diplomat-runtime/0.2.0/diplomat_runtime/struct.DiplomatResult.html) (or `DiplomatResult<T, E>`).
+Result types are returned by using [`Result<T, E>`](https://docs.rs/diplomat-runtime/latest/diplomat_runtime/struct.DiplomatResult.html) (or `DiplomatResult<T, E>`).
 
 For example, let's say we wish to define a fallible constructor:
 

@@ -75,7 +75,6 @@ mod ffi {
 			#[diplomat::demo(input(label = "y"))]
 			right : u32, write: &mut DiplomatWrite) {
 			write.write_str(&format!("{}", basic_adder::add(left, right))).unwrap();
-			write.flush();
 		}
 	}
 }

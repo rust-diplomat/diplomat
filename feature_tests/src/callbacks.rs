@@ -288,7 +288,7 @@ pub mod ffi {
         ) {
             let out = t();
             let out = out.expect("Could not get struct out.");
-            assert!(out.a.is_ok && out.b.is_ok);
+            assert!(out.a.is_ok() && out.b.is_ok());
             assert_eq!(out.a.into_option().unwrap().into_a(), 42);
         }
 

@@ -39,12 +39,8 @@ union DiplomatResultValue<T, E> {
 #[repr(C)]
 pub struct DiplomatResult<T, E> {
     value: DiplomatResultValue<T, E>,
-    /// Whether the result is `Ok`.
-    ///
-    /// Note: Mutating this field directly in Rust is unsound, and this field will become
-    /// private in `diplomat-runtime` 1.0 ([#1239](https://github.com/rust-diplomat/diplomat/issues/1239)).
-    /// Prefer calling [`DiplomatResult::is_ok()`] or [`DiplomatResult::is_err()`].
-    pub is_ok: bool,
+    // Whether the result is Ok
+    is_ok: bool,
 }
 
 /// A type to represent `Option<T>` over FFI.

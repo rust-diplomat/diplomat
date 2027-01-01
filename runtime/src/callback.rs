@@ -15,31 +15,19 @@ use jni::{
 /// manually outside of that context
 #[repr(C)]
 pub struct Callback<ReturnType> {
-    /// Any data required to run the callback; e.g. a pointer to the
-    /// callback wrapper object in the foreign runtime + the runtime itself
-    ///
-    /// Note: Mutating this field directly in Rust is unsound, and this field will become
-    /// private in `diplomat-runtime` 1.0 ([#1239](https://github.com/rust-diplomat/diplomat/issues/1239)).
-    /// Prefer calling [`Callback::data()`].
-    pub data: *mut c_void,
-    /// Function to actually run the callback. Note the first param is mutable, but depending
-    /// on if this is passed to a Fn or FnMut may not actually need to be.
-    /// FFI-Callers of said functions should cast to mutable.
-    ///
-    /// Takes in `self.data` and any number of additional arguments.
-    ///
-    /// Note: Mutating this field directly in Rust is unsound, and this field will become
-    /// private in `diplomat-runtime` 1.0 ([#1239](https://github.com/rust-diplomat/diplomat/issues/1239)).
-    /// Prefer calling [`Callback::run_callback()`].
-    pub run_callback: unsafe extern "C" fn(*mut c_void, ...) -> ReturnType,
-    /// Function to destroy this callback struct.
-    ///
-    /// Takes in `self.data`
-    ///
-    /// Note: Mutating this field directly in Rust is unsound, and this field will become
-    /// private in `diplomat-runtime` 1.0 ([#1239](https://github.com/rust-diplomat/diplomat/issues/1239)).
-    /// Use [`Callback::new()`] to construct a [`Callback`] in Rust.
-    pub destructor: Option<unsafe extern "C" fn(*mut c_void)>,
+    // Any data required to run the callback; e.g. a pointer to the
+    // callback wrapper object in the foreign runtime + the runtime itself
+    data: *mut c_void,
+    // Function to actually run the callback. Note the first param is mutable, but depending
+    // on if this is passed to a Fn or FnMut may not actually need to be.
+    // FFI-Callers of said functions should cast to mutable.
+    //
+    // Takes in `self.data` and any number of additional arguments.
+    run_callback: unsafe extern "C" fn(*mut c_void, ...) -> ReturnType,
+    // Function to destroy this callback struct.
+    //
+    // Takes in `self.data`
+    destructor: Option<unsafe extern "C" fn(*mut c_void)>,
 }
 
 impl<ReturnType> Callback<ReturnType> {

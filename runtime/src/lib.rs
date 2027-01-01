@@ -96,34 +96,6 @@ pub use slices::{
     DiplomatUnvalidatedUtf8Slice, DiplomatValidUtf8Slice,
 };
 
-// TODO(#958, #1329) remove these before 1.0
-#[doc(hidden)]
-#[deprecated(note = "use DiplomatOwnedUnvalidatedUtf8Slice instead")]
-pub use DiplomatOwnedUnvalidatedUtf8Slice as DiplomatOwnedStrSlice;
-#[doc(hidden)]
-#[deprecated(note = "use DiplomatUnvalidatedUtf16 instead")]
-pub use DiplomatUnvalidatedUtf16 as DiplomatStr16;
-#[doc(hidden)]
-#[deprecated(note = "use DiplomatUnvalidatedUtf16Slice instead")]
-pub use DiplomatUnvalidatedUtf16Slice as DiplomatStr16Slice;
-#[doc(hidden)]
-#[deprecated(note = "use DiplomatUnvalidatedUtf8 instead")]
-pub use DiplomatUnvalidatedUtf8 as DiplomatStr;
-#[doc(hidden)]
-#[deprecated(note = "use DiplomatUnvalidatedUtf8Slice instead")]
-pub use DiplomatUnvalidatedUtf8Slice as DiplomatStrSlice;
-#[doc(hidden)]
-#[deprecated(note = "use DiplomatValidUtf8Slice instead")]
-pub use DiplomatValidUtf8Slice as DiplomatUtf8StrSlice;
-#[doc(hidden)]
-#[deprecated(note = "use DiplomatOwnedUnvalidatedUtf16Slice instead")]
-pub type DiplomatOwnedStr16Slice<'a> = DiplomatOwnedUnvalidatedUtf16Slice;
-#[doc(hidden)]
-#[deprecated(note = "use DiplomatOwnedValidUtf8Slice instead")]
-pub use DiplomatOwnedValidUtf8Slice as DiplomatOwnedUtf8StrSlice;
-#[doc(hidden)]
-#[deprecated(note = "use DiplomatOwnedValidUtf8Slice instead")]
-pub use DiplomatOwnedValidUtf8Slice as DiplomatOwnedUTF8StrSlice;
 mod callback;
 
 /// Types that Diplomat uses internally
@@ -165,17 +137,6 @@ pub mod support {
         core::str::from_utf8(core::slice::from_raw_parts(ptr, size)).is_ok()
     }
 }
-
-// TODO(#958) remove these before 1.0
-#[doc(hidden)]
-#[deprecated(note = "use support::diplomat_owned_slice_u8_destroy instead")]
-pub use support::diplomat_owned_slice_u8_destroy;
-#[doc(hidden)]
-#[deprecated(note = "use support::AbiCompatibleForWrite instead")]
-pub use support::AbiCompatibleForWrite as DiplomatAbiCompatible;
-#[doc(hidden)]
-#[deprecated(note = "use support::Callback instead")]
-pub use support::Callback as DiplomatCallback;
 
 // TODO: remove when next making ABI breakages
 #[doc(hidden)]
