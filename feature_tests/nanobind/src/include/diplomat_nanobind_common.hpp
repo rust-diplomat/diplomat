@@ -676,3 +676,84 @@ template<typename Func>
 swap_lvalue_wrapper<Func>::result swap_lvalue_wrap(Func&& f) {
     return swap_lvalue_wrapper<Func>::get_converted_func((nanobind::detail::forward_t<Func>)f);
 }
+
+// The C++ backend uses the same types for optional and non-optional opaques (std::unique_ptr and pointers,
+// see maybe_null), so Nanobind names both `Opaque` in the generated stubs and hides that None can be returned.
+// Wrapping an optional opaque in maybe_none only changes that name to `Opaque | None`, the conversion
+// itself is left to the caster of the wrapped type.
+template<typename T>
+struct maybe_none {
+    T value;
+};
+
+template<typename T>
+maybe_none<T> make_maybe_none(T value) {
+    return maybe_none<T>{std::move(value)};
+}
+
+namespace nanobind::detail {
+    template<typename T>
+    struct type_caster<maybe_none<T>> {
+        using Caster = make_caster<T>;
+        NB_TYPE_CASTER(maybe_none<T>, Caster::Name + const_name(" | None"))
+
+        // Only used for return values and read-only properties:
+        bool from_python(handle, uint8_t, cleanup_list*) noexcept {
+            return false;
+        }
+
+        static handle from_cpp(maybe_none<T>&& wrapped, rv_policy p, cleanup_list* cl) noexcept {
+            return Caster::from_cpp(std::move(wrapped.value), p, cl);
+        }
+    };
+}
+
+// Helper for taking a function returning an optional opaque, and returning a new function that returns it
+// wrapped in maybe_none.
+template<typename Func>
+struct maybe_none_wrapper {};
+
+// Static function:
+template<typename Return, typename... Args>
+struct maybe_none_wrapper<Return(*)(Args...)> {
+    static auto wrap(Return (*f)(Args...)) {
+        return [f](Args... args) {
+            return maybe_none<Return>{f(std::forward<Args>(args)...)};
+        };
+    }
+};
+
+// Class member function:
+template<typename Return, class Class, typename... Args>
+struct maybe_none_wrapper<Return(Class::*)(Args...)> {
+    static auto wrap(Return (Class::*f)(Args...)) {
+        return [f](Class* c, Args... args) {
+            return maybe_none<Return>{(c->*f)(std::forward<Args>(args)...)};
+        };
+    }
+};
+
+// Const member function:
+template<typename Return, class Class, typename... Args>
+struct maybe_none_wrapper<Return(Class::*)(Args...) const> {
+    static auto wrap(Return (Class::*f)(Args...) const) {
+        return [f](const Class* c, Args... args) {
+            return maybe_none<Return>{(c->*f)(std::forward<Args>(args)...)};
+        };
+    }
+};
+
+// Functions already wrapped by maybe_op_unwrap or swap_lvalue_wrap:
+template<typename Return, typename... Args>
+struct maybe_none_wrapper<std::function<Return(Args...)>> {
+    static auto wrap(std::function<Return(Args...)> f) {
+        return [f = std::move(f)](Args... args) {
+            return maybe_none<Return>{f(std::forward<Args>(args)...)};
+        };
+    }
+};
+
+template<typename Func>
+auto maybe_none_wrap(Func&& f) {
+    return maybe_none_wrapper<std::remove_cvref_t<Func>>::wrap(std::forward<Func>(f));
+}
