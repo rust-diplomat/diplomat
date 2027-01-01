@@ -42,8 +42,8 @@ class RenamedMyIterable internal constructor (
         fun new_(x: UByteArray): RenamedMyIterable {
             val xSliceMemory = PrimitiveArrayTools.borrow(x)
             
-            val returnVal = lib.namespace_MyIterable_new(xSliceMemory.slice);
             try {
+                val returnVal = lib.namespace_MyIterable_new(xSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = RenamedMyIterable(handle, selfEdges, true)
@@ -58,11 +58,15 @@ class RenamedMyIterable internal constructor (
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.namespace_MyIterable_iter(handle);
-        val selfEdges: List<Any> = listOf()
-        val handle = returnVal 
-        val returnOpaque = RenamedMyIterator(handle, selfEdges, aEdges, true)
-        return returnOpaque
+        try {
+            val returnVal = lib.namespace_MyIterable_iter(handle);
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal 
+            val returnOpaque = RenamedMyIterator(handle, selfEdges, aEdges, true)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

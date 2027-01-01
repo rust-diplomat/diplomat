@@ -108,8 +108,12 @@ class MutableCallbackHolder internal constructor (
     
     fun call(a: Int): Int {
         
-        val returnVal = lib.MutableCallbackHolder_call(handle, a);
-        return (returnVal)
+        try {
+            val returnVal = lib.MutableCallbackHolder_call(handle, a);
+            return (returnVal)
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

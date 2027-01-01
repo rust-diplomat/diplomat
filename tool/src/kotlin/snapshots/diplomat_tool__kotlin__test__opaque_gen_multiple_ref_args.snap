@@ -46,8 +46,8 @@ class AnotherOpaque internal constructor (
         val aSliceMemory = PrimitiveArrayTools.borrow(a)
         val bSliceMemory = PrimitiveArrayTools.borrow(b)
         
-        val returnVal = lib.AnotherOpaque_get_rust_owned_bytes(handle, aSliceMemory.slice, bSliceMemory.slice);
         try {
+            val returnVal = lib.AnotherOpaque_get_rust_owned_bytes(handle, aSliceMemory.slice, bSliceMemory.slice);
             val selfEdges: List<Any> = listOf()
             val handle = returnVal 
             val returnOpaque = RustOwnedBytes(handle, selfEdges, true)
@@ -55,6 +55,7 @@ class AnotherOpaque internal constructor (
         } finally {
             aSliceMemory.close()
             bSliceMemory.close()
+            java.lang.ref.Reference.reachabilityFence(this)
         }
     }
 

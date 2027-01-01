@@ -52,8 +52,8 @@ class Float64Vec internal constructor (
         fun newBool(v: BooleanArray): Float64Vec {
             val vSliceMemory = PrimitiveArrayTools.borrow(v)
             
-            val returnVal = lib.Float64Vec_new_bool(vSliceMemory.slice);
             try {
+                val returnVal = lib.Float64Vec_new_bool(vSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = Float64Vec(handle, selfEdges, true)
@@ -67,8 +67,8 @@ class Float64Vec internal constructor (
         fun newI16(v: ShortArray): Float64Vec {
             val vSliceMemory = PrimitiveArrayTools.borrow(v)
             
-            val returnVal = lib.Float64Vec_new_i16(vSliceMemory.slice);
             try {
+                val returnVal = lib.Float64Vec_new_i16(vSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = Float64Vec(handle, selfEdges, true)
@@ -82,8 +82,8 @@ class Float64Vec internal constructor (
         fun newU16(v: UShortArray): Float64Vec {
             val vSliceMemory = PrimitiveArrayTools.borrow(v)
             
-            val returnVal = lib.Float64Vec_new_u16(vSliceMemory.slice);
             try {
+                val returnVal = lib.Float64Vec_new_u16(vSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = Float64Vec(handle, selfEdges, true)
@@ -97,8 +97,8 @@ class Float64Vec internal constructor (
         fun newIsize(v: LongArray): Float64Vec {
             val vSliceMemory = PrimitiveArrayTools.borrow(v)
             
-            val returnVal = lib.Float64Vec_new_isize(vSliceMemory.slice);
             try {
+                val returnVal = lib.Float64Vec_new_isize(vSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = Float64Vec(handle, selfEdges, true)
@@ -112,8 +112,8 @@ class Float64Vec internal constructor (
         fun newUsize(v: ULongArray): Float64Vec {
             val vSliceMemory = PrimitiveArrayTools.borrow(v)
             
-            val returnVal = lib.Float64Vec_new_usize(vSliceMemory.slice);
             try {
+                val returnVal = lib.Float64Vec_new_usize(vSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = Float64Vec(handle, selfEdges, true)
@@ -127,8 +127,8 @@ class Float64Vec internal constructor (
         fun newF64BeBytes(v: ByteArray): Float64Vec {
             val vSliceMemory = PrimitiveArrayTools.borrow(v)
             
-            val returnVal = lib.Float64Vec_new_f64_be_bytes(vSliceMemory.slice);
             try {
+                val returnVal = lib.Float64Vec_new_f64_be_bytes(vSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = Float64Vec(handle, selfEdges, true)
@@ -154,41 +154,58 @@ class Float64Vec internal constructor (
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.Float64Vec_as_slice(handle);
-            return PrimitiveArrayTools.getDoubleArray(returnVal)
+        try {
+            val returnVal = lib.Float64Vec_as_slice(handle);
+                return PrimitiveArrayTools.getDoubleArray(returnVal)
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun setValue(newSlice: DoubleArray): Unit {
         val newSliceSliceMemory = PrimitiveArrayTools.borrow(newSlice)
         
-        val returnVal = lib.Float64Vec_set_value(handle, newSliceSliceMemory.slice);
         try {
+            val returnVal = lib.Float64Vec_set_value(handle, newSliceSliceMemory.slice);
             
         } finally {
             newSliceSliceMemory.close()
+            java.lang.ref.Reference.reachabilityFence(this)
         }
     }
     
     override fun toString(): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.Float64Vec_to_string(handle, write);
-        
-        val returnString = DW.writeToString(write)
-        return returnString
+        try {
+            val returnVal = lib.Float64Vec_to_string(handle, write);
+            
+            val returnString = DW.writeToString(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun borrow(): DoubleArray {
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.Float64Vec_borrow(handle);
-            return PrimitiveArrayTools.getDoubleArray(returnVal)
+        try {
+            val returnVal = lib.Float64Vec_borrow(handle);
+                return PrimitiveArrayTools.getDoubleArray(returnVal)
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     internal fun getInternal(i: ULong): Double? {
         
-        val returnVal = lib.Float64Vec_get(handle, FFISizet(i));
-        return returnVal.option()
+        try {
+            val returnVal = lib.Float64Vec_get(handle, FFISizet(i));
+            return returnVal.option()
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
     operator fun get(index: ULong): Double {

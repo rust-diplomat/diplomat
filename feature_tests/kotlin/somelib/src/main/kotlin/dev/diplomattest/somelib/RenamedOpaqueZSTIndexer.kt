@@ -51,11 +51,15 @@ class RenamedOpaqueZSTIndexer internal constructor (
     
     internal fun getInternal(idx: ULong): RenamedOpaqueZSTIndexer? {
         
-        val returnVal = lib.namespace_OpaqueZSTIndexer_index(handle, FFISizet(idx));
-        val selfEdges: List<Any> = listOf()
-        val handle = returnVal ?: return null
-        val returnOpaque = RenamedOpaqueZSTIndexer(handle, selfEdges, true)
-        return returnOpaque
+        try {
+            val returnVal = lib.namespace_OpaqueZSTIndexer_index(handle, FFISizet(idx));
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal ?: return null
+            val returnOpaque = RenamedOpaqueZSTIndexer(handle, selfEdges, true)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
     operator fun get(index: ULong): RenamedOpaqueZSTIndexer? {

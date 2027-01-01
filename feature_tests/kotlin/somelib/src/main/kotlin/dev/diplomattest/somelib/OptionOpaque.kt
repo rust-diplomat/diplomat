@@ -105,8 +105,12 @@ class OptionOpaque internal constructor (
         
         fun optionOpaqueArgument(arg: OptionOpaque?): Boolean {
             
-            val returnVal = lib.OptionOpaque_option_opaque_argument(arg?.handle);
-            return (returnVal > 0)
+            try {
+                val returnVal = lib.OptionOpaque_option_opaque_argument(arg?.handle);
+                return (returnVal > 0)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(arg)
+            }
         }
         @JvmStatic
         
@@ -129,8 +133,13 @@ class OptionOpaque internal constructor (
         fun acceptsBorrowingOptionStruct(arg: BorrowingOptionStruct): Unit {
             val temporaryEdgeArena: MutableList<Any> = mutableListOf()
             
-            val returnVal = lib.OptionOpaque_accepts_borrowing_option_struct(arg.toNative(aAppendArray = arrayOf(temporaryEdgeArena)));
-            
+            try {
+                val returnVal = lib.OptionOpaque_accepts_borrowing_option_struct(arg.toNative(aAppendArray = arrayOf(temporaryEdgeArena)));
+                
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(arg)
+                java.lang.ref.Reference.reachabilityFence(temporaryEdgeArena)
+            }
         }
         @JvmStatic
         
@@ -145,12 +154,16 @@ class OptionOpaque internal constructor (
         
         fun acceptsOptionInputStruct(arg: OptionInputStruct?, sentinel: UByte): OptionInputStruct? {
             
-            val returnVal = lib.OptionOpaque_accepts_option_input_struct(arg?.let { OptionOptionInputStructNative.some(it.toNative()) } ?: OptionOptionInputStructNative.none(), FFIUint8(sentinel));
-            
-            val intermediateOption = returnVal.option() ?: return null
-            val returnStruct = OptionInputStruct.fromNative(intermediateOption)
-            return returnStruct
-                                    
+            try {
+                val returnVal = lib.OptionOpaque_accepts_option_input_struct(arg?.let { OptionOptionInputStructNative.some(it.toNative()) } ?: OptionOptionInputStructNative.none(), FFIUint8(sentinel));
+                
+                val intermediateOption = returnVal.option() ?: return null
+                val returnStruct = OptionInputStruct.fromNative(intermediateOption)
+                return returnStruct
+                                        
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(arg)
+            }
         }
         @JvmStatic
         
@@ -164,54 +177,82 @@ class OptionOpaque internal constructor (
     
     fun optionIsize(): Long? {
         
-        val returnVal = lib.OptionOpaque_option_isize(handle);
-        return returnVal.option()?.toLong()
+        try {
+            val returnVal = lib.OptionOpaque_option_isize(handle);
+            return returnVal.option()?.toLong()
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun optionUsize(): ULong? {
         
-        val returnVal = lib.OptionOpaque_option_usize(handle);
-        return returnVal.option()?.toULong()
+        try {
+            val returnVal = lib.OptionOpaque_option_usize(handle);
+            return returnVal.option()?.toULong()
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun optionI32(): Int? {
         
-        val returnVal = lib.OptionOpaque_option_i32(handle);
-        return returnVal.option()
+        try {
+            val returnVal = lib.OptionOpaque_option_i32(handle);
+            return returnVal.option()
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun optionU32(): UInt? {
         
-        val returnVal = lib.OptionOpaque_option_u32(handle);
-        return returnVal.option()?.toUInt()
+        try {
+            val returnVal = lib.OptionOpaque_option_u32(handle);
+            return returnVal.option()?.toUInt()
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun returnsNoneSelf(): OptionOpaque? {
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.OptionOpaque_returns_none_self(handle);
-        val selfEdges: List<Any> = listOf(this)
-        val handle = returnVal ?: return null
-        val returnOpaque = OptionOpaque(handle, selfEdges, false)
-        return returnOpaque
+        try {
+            val returnVal = lib.OptionOpaque_returns_none_self(handle);
+            val selfEdges: List<Any> = listOf(this)
+            val handle = returnVal ?: return null
+            val returnOpaque = OptionOpaque(handle, selfEdges, false)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun returnsSomeSelf(): OptionOpaque? {
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.OptionOpaque_returns_some_self(handle);
-        val selfEdges: List<Any> = listOf(this)
-        val handle = returnVal ?: return null
-        val returnOpaque = OptionOpaque(handle, selfEdges, false)
-        return returnOpaque
+        try {
+            val returnVal = lib.OptionOpaque_returns_some_self(handle);
+            val selfEdges: List<Any> = listOf(this)
+            val handle = returnVal ?: return null
+            val returnOpaque = OptionOpaque(handle, selfEdges, false)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun assertInteger(i: Int): Unit {
         
-        val returnVal = lib.OptionOpaque_assert_integer(handle, i);
-        
+        try {
+            val returnVal = lib.OptionOpaque_assert_integer(handle, i);
+            
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

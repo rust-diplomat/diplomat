@@ -448,8 +448,8 @@ class CallbackWrapper (var cantBeEmpty: Boolean) {
         fun testSliceCbArg(arg: UByteArray, f: (UByteArray)->Unit): Unit {
             val argSliceMemory = PrimitiveArrayTools.borrow(arg)
             
-            val returnVal = lib.CallbackWrapper_test_slice_cb_arg(argSliceMemory.slice, Callback_CallbackWrapper_test_slice_cb_arg_diplomatCallback_f.fromCallback(f).nativeStruct);
             try {
+                val returnVal = lib.CallbackWrapper_test_slice_cb_arg(argSliceMemory.slice, Callback_CallbackWrapper_test_slice_cb_arg_diplomatCallback_f.fromCallback(f).nativeStruct);
                 
             } finally {
                 argSliceMemory.close()

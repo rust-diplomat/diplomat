@@ -58,8 +58,8 @@ class Opaque internal constructor (
         fun tryFromUtf8(input: String): Opaque? {
             val inputSliceMemory = PrimitiveArrayTools.borrowUtf8(input)
             
-            val returnVal = lib.Opaque_try_from_utf8(inputSliceMemory.slice);
             try {
+                val returnVal = lib.Opaque_try_from_utf8(inputSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal ?: return null
                 val returnOpaque = Opaque(handle, selfEdges, true)
@@ -73,8 +73,8 @@ class Opaque internal constructor (
         fun fromStr(input: String): Opaque {
             val inputSliceMemory = PrimitiveArrayTools.borrowUtf8(input)
             
-            val returnVal = lib.Opaque_from_str(inputSliceMemory.slice);
             try {
+                val returnVal = lib.Opaque_from_str(inputSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = Opaque(handle, selfEdges, true)
@@ -109,10 +109,14 @@ class Opaque internal constructor (
     
     fun getDebugStr(): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.Opaque_get_debug_str(handle, write);
-        
-        val returnString = DW.writeToString(write)
-        return returnString
+        try {
+            val returnVal = lib.Opaque_get_debug_str(handle, write);
+            
+            val returnString = DW.writeToString(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     /**
@@ -124,8 +128,13 @@ class Opaque internal constructor (
      */
     fun assertStruct(s: MyStruct): Unit {
         
-        val returnVal = lib.Opaque_assert_struct(handle, s.toNative());
-        
+        try {
+            val returnVal = lib.Opaque_assert_struct(handle, s.toNative());
+            
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+            java.lang.ref.Reference.reachabilityFence(s)
+        }
     }
 
 }

@@ -26,13 +26,17 @@ class RenamedOpaqueIterator internal constructor (
         }
     }
 
-    private class RenamedOpaqueIteratorCleaner(val handle: Pointer, val lib: RenamedOpaqueIteratorLib) : Runnable {
+    private class RenamedOpaqueIteratorCleaner(val handle: Pointer, val lib: RenamedOpaqueIteratorLib, val aEdges: List<Any?>) : Runnable {
         override fun run() {
-            lib.namespace_OpaqueIterator_destroy(handle)
+            try {
+                lib.namespace_OpaqueIterator_destroy(handle)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
     private fun registerCleaner() {
-        CLEANER.register(this, RenamedOpaqueIterator.RenamedOpaqueIteratorCleaner(handle, RenamedOpaqueIterator.lib));
+        CLEANER.register(this, RenamedOpaqueIterator.RenamedOpaqueIteratorCleaner(handle, RenamedOpaqueIterator.lib, aEdges));
     }
 
     companion object {
@@ -42,11 +46,15 @@ class RenamedOpaqueIterator internal constructor (
     
     internal fun nextInternal(): AttrOpaque1Renamed? {
         
-        val returnVal = lib.namespace_OpaqueIterator_next(handle);
-        val selfEdges: List<Any> = listOf()
-        val handle = returnVal ?: return null
-        val returnOpaque = AttrOpaque1Renamed(handle, selfEdges, true)
-        return returnOpaque
+        try {
+            val returnVal = lib.namespace_OpaqueIterator_next(handle);
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal ?: return null
+            val returnOpaque = AttrOpaque1Renamed(handle, selfEdges, true)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
     var iterVal = nextInternal()

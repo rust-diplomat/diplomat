@@ -26,13 +26,17 @@ class RenamedOpaqueRefIterator internal constructor (
         }
     }
 
-    private class RenamedOpaqueRefIteratorCleaner(val handle: Pointer, val lib: RenamedOpaqueRefIteratorLib) : Runnable {
+    private class RenamedOpaqueRefIteratorCleaner(val handle: Pointer, val lib: RenamedOpaqueRefIteratorLib, val aEdges: List<Any?>) : Runnable {
         override fun run() {
-            lib.namespace_OpaqueRefIterator_destroy(handle)
+            try {
+                lib.namespace_OpaqueRefIterator_destroy(handle)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
     private fun registerCleaner() {
-        CLEANER.register(this, RenamedOpaqueRefIterator.RenamedOpaqueRefIteratorCleaner(handle, RenamedOpaqueRefIterator.lib));
+        CLEANER.register(this, RenamedOpaqueRefIterator.RenamedOpaqueRefIteratorCleaner(handle, RenamedOpaqueRefIterator.lib, aEdges));
     }
 
     companion object {
@@ -44,11 +48,15 @@ class RenamedOpaqueRefIterator internal constructor (
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.namespace_OpaqueRefIterator_next(handle);
-        val selfEdges: List<Any> = listOf(this)
-        val handle = returnVal ?: return null
-        val returnOpaque = AttrOpaque1Renamed(handle, selfEdges, false)
-        return returnOpaque
+        try {
+            val returnVal = lib.namespace_OpaqueRefIterator_next(handle);
+            val selfEdges: List<Any> = listOf(this)
+            val handle = returnVal ?: return null
+            val returnOpaque = AttrOpaque1Renamed(handle, selfEdges, false)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
     var iterVal = nextInternal()

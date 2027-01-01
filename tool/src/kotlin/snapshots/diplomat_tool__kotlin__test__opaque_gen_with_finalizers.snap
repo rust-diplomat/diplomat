@@ -36,8 +36,13 @@ class MyOpaqueStruct internal constructor (
     @Override
     @SuppressWarnings("Finalize")
     fun finalize() {
-        if (owned)
-            lib.MyOpaqueStruct_destroy(handle)
+        if (owned) {
+            try {
+                lib.MyOpaqueStruct_destroy(handle)
+            } finally {
+                reachabilityFence(this)
+            }
+        }
     }
 
     companion object {

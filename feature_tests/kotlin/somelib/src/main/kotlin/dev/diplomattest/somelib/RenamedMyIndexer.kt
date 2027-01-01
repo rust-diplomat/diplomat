@@ -42,8 +42,8 @@ class RenamedMyIndexer internal constructor (
         fun new_(v: Array<String>): RenamedMyIndexer {
             val vSliceMemory = PrimitiveArrayTools.borrowUtf8s(v)
             
-            val returnVal = lib.namespace_MyIndexer_new(vSliceMemory.slice);
             try {
+                val returnVal = lib.namespace_MyIndexer_new(vSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = RenamedMyIndexer(handle, selfEdges, true)
@@ -58,11 +58,15 @@ class RenamedMyIndexer internal constructor (
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.namespace_MyIndexer_get(handle, FFISizet(i));
-        
-        val intermediateOption = returnVal.option() ?: return null
-            return PrimitiveArrayTools.getUtf8(intermediateOption)
-                                
+        try {
+            val returnVal = lib.namespace_MyIndexer_get(handle, FFISizet(i));
+            
+            val intermediateOption = returnVal.option() ?: return null
+                return PrimitiveArrayTools.getUtf8(intermediateOption)
+                                    
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
     operator fun get(index: ULong): String {

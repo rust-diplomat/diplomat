@@ -50,8 +50,8 @@ class MyString internal constructor (
         fun new_(v: String): MyString {
             val vSliceMemory = PrimitiveArrayTools.borrowUtf8(v)
             
-            val returnVal = lib.MyString_new(vSliceMemory.slice);
             try {
+                val returnVal = lib.MyString_new(vSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = MyString(handle, selfEdges, true)
@@ -65,8 +65,8 @@ class MyString internal constructor (
         fun newUnsafe(v: String): MyString {
             val vSliceMemory = PrimitiveArrayTools.borrowUtf8(v)
             
-            val returnVal = lib.MyString_new_unsafe(vSliceMemory.slice);
             try {
+                val returnVal = lib.MyString_new_unsafe(vSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = MyString(handle, selfEdges, true)
@@ -91,8 +91,8 @@ class MyString internal constructor (
         fun newFromFirst(v: Array<String>): MyString {
             val vSliceMemory = PrimitiveArrayTools.borrowUtf8s(v)
             
-            val returnVal = lib.MyString_new_from_first(vSliceMemory.slice);
             try {
+                val returnVal = lib.MyString_new_from_first(vSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = MyString(handle, selfEdges, true)
@@ -106,8 +106,8 @@ class MyString internal constructor (
         fun newFromUtf16(v: Array<String>): MyString {
             val vSliceMemory = PrimitiveArrayTools.borrowUtf16s(v)
             
-            val returnVal = lib.MyString_new_from_utf16(vSliceMemory.slice);
             try {
+                val returnVal = lib.MyString_new_from_utf16(vSliceMemory.slice);
                 val selfEdges: List<Any> = listOf()
                 val handle = returnVal 
                 val returnOpaque = MyString(handle, selfEdges, true)
@@ -128,8 +128,8 @@ class MyString internal constructor (
         fun stringTransform(foo: String): String {
             val fooSliceMemory = PrimitiveArrayTools.borrowUtf8(foo)
             val write = DW.lib.diplomat_buffer_write_create(0)
-            val returnVal = lib.MyString_string_transform(fooSliceMemory.slice, write);
             try {
+                val returnVal = lib.MyString_string_transform(fooSliceMemory.slice, write);
                 
                 val returnString = DW.writeToString(write)
                 return returnString
@@ -142,28 +142,37 @@ class MyString internal constructor (
     fun setStr(newStr: String): Unit {
         val newStrSliceMemory = PrimitiveArrayTools.borrowUtf8(newStr)
         
-        val returnVal = lib.MyString_set_str(handle, newStrSliceMemory.slice);
         try {
+            val returnVal = lib.MyString_set_str(handle, newStrSliceMemory.slice);
             
         } finally {
             newStrSliceMemory.close()
+            java.lang.ref.Reference.reachabilityFence(this)
         }
     }
     
     fun getStr(): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.MyString_get_str(handle, write);
-        
-        val returnString = DW.writeToString(write)
-        return returnString
+        try {
+            val returnVal = lib.MyString_get_str(handle, write);
+            
+            val returnString = DW.writeToString(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun borrow(): String {
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.MyString_borrow(handle);
-            return PrimitiveArrayTools.getUtf8(returnVal)
+        try {
+            val returnVal = lib.MyString_borrow(handle);
+                return PrimitiveArrayTools.getUtf8(returnVal)
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

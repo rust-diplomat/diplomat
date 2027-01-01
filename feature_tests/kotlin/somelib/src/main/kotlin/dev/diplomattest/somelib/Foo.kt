@@ -31,13 +31,17 @@ class Foo internal constructor (
         }
     }
 
-    private class FooCleaner(val handle: Pointer, val lib: FooLib) : Runnable {
+    private class FooCleaner(val handle: Pointer, val lib: FooLib, val aEdges: List<Any?>) : Runnable {
         override fun run() {
-            lib.Foo_destroy(handle)
+            try {
+                lib.Foo_destroy(handle)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
     private fun registerCleaner() {
-        CLEANER.register(this, Foo.FooCleaner(handle, Foo.lib));
+        CLEANER.register(this, Foo.FooCleaner(handle, Foo.lib, aEdges));
     }
 
     companion object {
@@ -50,11 +54,15 @@ class Foo internal constructor (
             val aEdges: MutableList<Any> = mutableListOf();
             val xSliceMemory = PrimitiveArrayTools.borrowUtf8(x).into(listOf(aEdges))
             
-            val returnVal = lib.Foo_new(xSliceMemory.slice);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = Foo(handle, selfEdges, aEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.Foo_new(xSliceMemory.slice);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = Foo(handle, selfEdges, aEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(aEdges)
+            }
         }
         @JvmStatic
         
@@ -63,11 +71,15 @@ class Foo internal constructor (
             val aEdges: MutableList<Any> = mutableListOf();
             val xSliceMemory = x?.let { PrimitiveArrayTools.borrowUtf8(it).into(listOf(aEdges)) }
             
-            val returnVal = lib.Foo_new_opt(xSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal ?: return null
-            val returnOpaque = Foo(handle, selfEdges, aEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.Foo_new_opt(xSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal ?: return null
+                val returnOpaque = Foo(handle, selfEdges, aEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(aEdges)
+            }
         }
         @JvmStatic
         
@@ -88,11 +100,16 @@ class Foo internal constructor (
             // This lifetime edge depends on lifetimes: 'a
             val aEdges: MutableList<Any> = mutableListOf();
             
-            val returnVal = lib.Foo_extract_from_fields(fields.toNative(aAppendArray = arrayOf(aEdges)));
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = Foo(handle, selfEdges, aEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.Foo_extract_from_fields(fields.toNative(aAppendArray = arrayOf(aEdges)));
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = Foo(handle, selfEdges, aEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(fields)
+                java.lang.ref.Reference.reachabilityFence(aEdges)
+            }
         }
         @JvmStatic
         
@@ -105,11 +122,17 @@ class Foo internal constructor (
             val aEdges: MutableList<Any> = mutableListOf();
             val anotherStringSliceMemory = PrimitiveArrayTools.borrowUtf8(anotherString).into(listOf(aEdges))
             
-            val returnVal = lib.Foo_extract_from_bounds(bounds.toNative(aAppendArray = arrayOf(temporaryEdgeArena), bAppendArray = arrayOf(aEdges), cAppendArray = arrayOf(aEdges)), anotherStringSliceMemory.slice);
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal 
-            val returnOpaque = Foo(handle, selfEdges, aEdges, true)
-            return returnOpaque
+            try {
+                val returnVal = lib.Foo_extract_from_bounds(bounds.toNative(aAppendArray = arrayOf(temporaryEdgeArena), bAppendArray = arrayOf(aEdges), cAppendArray = arrayOf(aEdges)), anotherStringSliceMemory.slice);
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal 
+                val returnOpaque = Foo(handle, selfEdges, aEdges, true)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(bounds)
+                java.lang.ref.Reference.reachabilityFence(temporaryEdgeArena)
+                java.lang.ref.Reference.reachabilityFence(aEdges)
+            }
         }
     }
     
@@ -119,20 +142,28 @@ class Foo internal constructor (
         // This lifetime edge depends on lifetimes: 'a, 'b
         val bEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.Foo_get_bar(handle);
-        val selfEdges: List<Any> = listOf()
-        val handle = returnVal 
-        val returnOpaque = Bar(handle, selfEdges, bEdges, aEdges, true)
-        return returnOpaque
+        try {
+            val returnVal = lib.Foo_get_bar(handle);
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal 
+            val returnOpaque = Bar(handle, selfEdges, bEdges, aEdges, true)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun asReturning(): BorrowedFieldsReturning {
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.Foo_as_returning(handle);
-        val returnStruct = BorrowedFieldsReturning.fromNative(returnVal, aEdges)
-        return returnStruct
+        try {
+            val returnVal = lib.Foo_as_returning(handle);
+            val returnStruct = BorrowedFieldsReturning.fromNative(returnVal, aEdges)
+            return returnStruct
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

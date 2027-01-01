@@ -60,69 +60,102 @@ class OpaqueMutexedString internal constructor (
             // This lifetime edge depends on lifetimes: 'a
             val aEdges: MutableList<Any> = mutableListOf(other);
             
-            val returnVal = lib.OpaqueMutexedString_borrow_other(other.handle);
-            val selfEdges: List<Any> = listOf(other)
-            val handle = returnVal 
-            val returnOpaque = OpaqueMutexedString(handle, selfEdges, false)
-            return returnOpaque
+            try {
+                val returnVal = lib.OpaqueMutexedString_borrow_other(other.handle);
+                val selfEdges: List<Any> = listOf(other)
+                val handle = returnVal 
+                val returnOpaque = OpaqueMutexedString(handle, selfEdges, false)
+                return returnOpaque
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(other)
+            }
         }
     }
     
     fun change(number: ULong): Unit {
         
-        val returnVal = lib.OpaqueMutexedString_change(handle, FFISizet(number));
-        
+        try {
+            val returnVal = lib.OpaqueMutexedString_change(handle, FFISizet(number));
+            
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun borrow(): OpaqueMutexedString {
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.OpaqueMutexedString_borrow(handle);
-        val selfEdges: List<Any> = listOf(this)
-        val handle = returnVal 
-        val returnOpaque = OpaqueMutexedString(handle, selfEdges, false)
-        return returnOpaque
+        try {
+            val returnVal = lib.OpaqueMutexedString_borrow(handle);
+            val selfEdges: List<Any> = listOf(this)
+            val handle = returnVal 
+            val returnOpaque = OpaqueMutexedString(handle, selfEdges, false)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun borrowSelfOrOther(other: OpaqueMutexedString): OpaqueMutexedString {
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this, other);
         
-        val returnVal = lib.OpaqueMutexedString_borrow_self_or_other(handle, other.handle);
-        val selfEdges: List<Any> = listOf(this) + listOf(other)
-        val handle = returnVal 
-        val returnOpaque = OpaqueMutexedString(handle, selfEdges, false)
-        return returnOpaque
+        try {
+            val returnVal = lib.OpaqueMutexedString_borrow_self_or_other(handle, other.handle);
+            val selfEdges: List<Any> = listOf(this) + listOf(other)
+            val handle = returnVal 
+            val returnOpaque = OpaqueMutexedString(handle, selfEdges, false)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+            java.lang.ref.Reference.reachabilityFence(other)
+        }
     }
     
     fun getLenAndAdd(other: ULong): ULong {
         
-        val returnVal = lib.OpaqueMutexedString_get_len_and_add(handle, FFISizet(other));
-        return (returnVal.toULong())
+        try {
+            val returnVal = lib.OpaqueMutexedString_get_len_and_add(handle, FFISizet(other));
+            return (returnVal.toULong())
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun dummyStr(): String {
         // This lifetime edge depends on lifetimes: 'a
         val aEdges: MutableList<Any> = mutableListOf(this);
         
-        val returnVal = lib.OpaqueMutexedString_dummy_str(handle);
-            return PrimitiveArrayTools.getUtf8(returnVal)
+        try {
+            val returnVal = lib.OpaqueMutexedString_dummy_str(handle);
+                return PrimitiveArrayTools.getUtf8(returnVal)
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun wrapper(): Utf16Wrap {
         
-        val returnVal = lib.OpaqueMutexedString_wrapper(handle);
-        val selfEdges: List<Any> = listOf()
-        val handle = returnVal 
-        val returnOpaque = Utf16Wrap(handle, selfEdges, true)
-        return returnOpaque
+        try {
+            val returnVal = lib.OpaqueMutexedString_wrapper(handle);
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal 
+            val returnOpaque = Utf16Wrap(handle, selfEdges, true)
+            return returnOpaque
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     fun toUnsignedFromUnsigned(input: UShort): UShort {
         
-        val returnVal = lib.OpaqueMutexedString_to_unsigned_from_unsigned(handle, FFIUint16(input));
-        return (returnVal.toUShort())
+        try {
+            val returnVal = lib.OpaqueMutexedString_to_unsigned_from_unsigned(handle, FFIUint16(input));
+            return (returnVal.toUShort())
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

@@ -25,13 +25,17 @@ class Two internal constructor (
         }
     }
 
-    private class TwoCleaner(val handle: Pointer, val lib: TwoLib) : Runnable {
+    private class TwoCleaner(val handle: Pointer, val lib: TwoLib, val aEdges: List<Any?>, val bEdges: List<Any?>) : Runnable {
         override fun run() {
-            lib.Two_destroy(handle)
+            try {
+                lib.Two_destroy(handle)
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
     private fun registerCleaner() {
-        CLEANER.register(this, Two.TwoCleaner(handle, Two.lib));
+        CLEANER.register(this, Two.TwoCleaner(handle, Two.lib, aEdges, bEdges));
     }
 
     companion object {

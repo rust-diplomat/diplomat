@@ -92,9 +92,16 @@ class BorrowedFieldsWithBounds (var fieldA: String, var fieldB: String, var fiel
             val dstr16XSliceMemory = PrimitiveArrayTools.borrowUtf16(dstr16X).into(listOf(xEdges))
             val utf8StrZSliceMemory = PrimitiveArrayTools.borrowUtf8(utf8StrZ).into(listOf(zEdges))
             
-            val returnVal = lib.BorrowedFieldsWithBounds_from_foo_and_strings(foo.handle, dstr16XSliceMemory.slice, utf8StrZSliceMemory.slice);
-            val returnStruct = BorrowedFieldsWithBounds.fromNative(returnVal, xEdges, yEdges, zEdges)
-            return returnStruct
+            try {
+                val returnVal = lib.BorrowedFieldsWithBounds_from_foo_and_strings(foo.handle, dstr16XSliceMemory.slice, utf8StrZSliceMemory.slice);
+                val returnStruct = BorrowedFieldsWithBounds.fromNative(returnVal, xEdges, yEdges, zEdges)
+                return returnStruct
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(foo)
+                java.lang.ref.Reference.reachabilityFence(xEdges)
+                java.lang.ref.Reference.reachabilityFence(yEdges)
+                java.lang.ref.Reference.reachabilityFence(zEdges)
+            }
         }
     }
     internal fun toNative(aAppendArray: Array<MutableList<Any>>, bAppendArray: Array<MutableList<Any>>, cAppendArray: Array<MutableList<Any>>): BorrowedFieldsWithBoundsNative {

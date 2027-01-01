@@ -50,15 +50,21 @@ class FixedDecimalFormatter internal constructor (
          */
         fun tryNew(locale: Locale, provider: DataProvider, options: FixedDecimalFormatterOptions): Result<FixedDecimalFormatter> {
             
-            val returnVal = lib.icu4x_FixedDecimalFormatter_try_new_mv1(locale.handle, provider.handle, options.toNative());
-            val nativeOkVal = returnVal.getNativeOk();
-            if (nativeOkVal != null) {
-                val selfEdges: List<Any> = listOf()
-                val handle = nativeOkVal 
-                val returnOpaque = FixedDecimalFormatter(handle, selfEdges, true)
-                return returnOpaque.ok()
-            } else {
-                return UnitError().err()
+            try {
+                val returnVal = lib.icu4x_FixedDecimalFormatter_try_new_mv1(locale.handle, provider.handle, options.toNative());
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal 
+                    val returnOpaque = FixedDecimalFormatter(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    return UnitError().err()
+                }
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(locale)
+                java.lang.ref.Reference.reachabilityFence(provider)
+                java.lang.ref.Reference.reachabilityFence(options)
             }
         }
     }
@@ -70,10 +76,15 @@ class FixedDecimalFormatter internal constructor (
      */
     fun formatWrite(value: FixedDecimal): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.icu4x_FixedDecimalFormatter_format_write_mv1(handle, value.handle, write);
-        
-        val returnString = DW.writeToString(write)
-        return returnString
+        try {
+            val returnVal = lib.icu4x_FixedDecimalFormatter_format_write_mv1(handle, value.handle, write);
+            
+            val returnString = DW.writeToString(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+            java.lang.ref.Reference.reachabilityFence(value)
+        }
     }
 
 }

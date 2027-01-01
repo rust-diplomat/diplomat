@@ -93,26 +93,43 @@ class AttrOpaque1Renamed internal constructor (
     
     override fun method(): UByte {
         
-        val returnVal = lib.namespace_AttrOpaque1_method(handle);
-        return (returnVal.toUByte())
+        try {
+            val returnVal = lib.namespace_AttrOpaque1_method(handle);
+            return (returnVal.toUByte())
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     override fun abirenamed(): UByte {
         
-        val returnVal = lib.renamed_on_abi_only(handle);
-        return (returnVal.toUByte())
+        try {
+            val returnVal = lib.renamed_on_abi_only(handle);
+            return (returnVal.toUByte())
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
     
     override fun useUnnamespaced(un: Unnamespaced): Unit {
         
-        val returnVal = lib.namespace_AttrOpaque1_use_unnamespaced(handle, un.handle);
-        
+        try {
+            val returnVal = lib.namespace_AttrOpaque1_use_unnamespaced(handle, un.handle);
+            
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+            java.lang.ref.Reference.reachabilityFence(un)
+        }
     }
     
     override fun useNamespaced(n: RenamedAttrEnum): Unit {
         
-        val returnVal = lib.namespace_AttrOpaque1_use_namespaced(handle, n.toNative());
-        
+        try {
+            val returnVal = lib.namespace_AttrOpaque1_use_namespaced(handle, n.toNative());
+            
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 
 }

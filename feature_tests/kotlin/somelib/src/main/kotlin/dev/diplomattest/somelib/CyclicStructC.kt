@@ -79,9 +79,13 @@ class CyclicStructC (var a: CyclicStructA) {
         
         fun takesNestedParameters(c: CyclicStructC): CyclicStructC {
             
-            val returnVal = lib.CyclicStructC_takes_nested_parameters(c.toNative());
-            val returnStruct = CyclicStructC.fromNative(returnVal)
-            return returnStruct
+            try {
+                val returnVal = lib.CyclicStructC_takes_nested_parameters(c.toNative());
+                val returnStruct = CyclicStructC.fromNative(returnVal)
+                return returnStruct
+            } finally {
+                java.lang.ref.Reference.reachabilityFence(c)
+            }
         }
     }
     internal fun toNative(): CyclicStructCNative {
@@ -93,9 +97,13 @@ class CyclicStructC (var a: CyclicStructA) {
     
     fun cyclicOut(): String {
         val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.CyclicStructC_cyclic_out(this.toNative(), write);
-        
-        val returnString = DW.writeToString(write)
-        return returnString
+        try {
+            val returnVal = lib.CyclicStructC_cyclic_out(this.toNative(), write);
+            
+            val returnString = DW.writeToString(write)
+            return returnString
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(this)
+        }
     }
 }
