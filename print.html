@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e51773ba.js";
+            window.path_to_searchindex_js = "searchindex-32450b6e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-548185b0.js"></script>
@@ -468,6 +468,32 @@ mod ffi {
 };
 </code></pre>
 <p>When exposing your library over FFI, most of the main types will probably end up being “opaque”.</p>
+<h1 id="returning-a-reference-to-an-opaque-wrapper"><a class="header" href="#returning-a-reference-to-an-opaque-wrapper">Returning a reference to an opaque wrapper</a></h1>
+<p>Use <code>#[diplomat::transparent_convert]</code> on an opaque wrapper when a getter needs to return <code>&amp;Wrapper</code> and you have a reference to the inner value.
+The attribute requires exactly one field and adds <code>#[repr(transparent)]</code>.
+It generates a <code>pub(crate)</code> function, <code>Wrapper::transparent_convert</code>, that takes a shared reference to the field’s type and returns a shared reference to the wrapper with the same lifetime.</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>#[diplomat::bridge]
+mod ffi {
+    #[diplomat::opaque]
+    #[diplomat::transparent_convert]
+    pub struct Value(u32);
+
+    #[diplomat::opaque]
+    pub struct Container(pub(crate) u32);
+
+    impl Container {
+        pub fn create(value: u32) -&gt; Box&lt;Self&gt; {
+            Box::new(Self(value))
+        }
+
+        pub fn get_value&lt;'a&gt;(&amp;'a self) -&gt; &amp;'a Value {
+            Value::transparent_convert(&amp;self.0)
+        }
+    }
+}
+<span class="boring">}</span></code></pre>
 <h1 id="boxes-are-return-only"><a class="header" href="#boxes-are-return-only">Boxes are return-only</a></h1>
 <p><code>Box&lt;T&gt;</code> can only be returned, not accepted as a parameter. This is because in garbage collected languages it is not possible to know if we are the unique owner when converting back to Rust. There are some techniques we could use to add such functionality, see <a href="https://github.com/rust-diplomat/diplomat/issues/317">#317</a></p>
 <h1 id="mutation"><a class="header" href="#mutation">Mutation</a></h1>
