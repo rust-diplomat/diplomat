@@ -94,6 +94,34 @@ class Person {
 
 When exposing your library over FFI, most of the main types will probably end up being "opaque".
 
+# Returning a reference to an opaque wrapper
+
+Use `#[diplomat::transparent_convert]` on an opaque wrapper when a getter needs to return `&Wrapper` and you have a reference to the inner value.
+The attribute requires exactly one field and adds `#[repr(transparent)]`.
+It generates a `pub(crate)` function, `Wrapper::transparent_convert`, that takes a shared reference to the field's type and returns a shared reference to the wrapper with the same lifetime.
+
+```rust
+#[diplomat::bridge]
+mod ffi {
+    #[diplomat::opaque]
+    #[diplomat::transparent_convert]
+    pub struct Value(u32);
+
+    #[diplomat::opaque]
+    pub struct Container(pub(crate) u32);
+
+    impl Container {
+        pub fn create(value: u32) -> Box<Self> {
+            Box::new(Self(value))
+        }
+
+        pub fn get_value<'a>(&'a self) -> &'a Value {
+            Value::transparent_convert(&self.0)
+        }
+    }
+}
+```
+
 # Boxes are return-only
 
 `Box<T>` can only be returned, not accepted as a parameter. This is because in garbage collected languages it is not possible to know if we are the unique owner when converting back to Rust. There are some techniques we could use to add such functionality, see [#317](https://github.com/rust-diplomat/diplomat/issues/317)
