@@ -74,7 +74,7 @@ export class NestedBorrowedFields {
         appendArrayMap
     ) {
 
-        this._writeToArrayBuffer(wasm.memory.buffer, dst, functionCleanupArena, appendArrayMap);
+        this._writeToArrayBuffer(dst, functionCleanupArena, appendArrayMap);
 
         return dst;
     }
@@ -101,14 +101,13 @@ export class NestedBorrowedFields {
     }
 
     _writeToArrayBuffer(
-        arrayBuffer,
         offset,
         functionCleanupArena,
         appendArrayMap
     ) {
-        BorrowedFields._fromSuppliedValue(diplomatRuntime.internalConstructor, this.#fields)._writeToArrayBuffer(arrayBuffer, offset + 0, functionCleanupArena, {aAppendArray: [...appendArrayMap['xAppendArray']],});
-        BorrowedFieldsWithBounds._fromSuppliedValue(diplomatRuntime.internalConstructor, this.#bounds)._writeToArrayBuffer(arrayBuffer, offset + 24, functionCleanupArena, {aAppendArray: [...appendArrayMap['xAppendArray']],bAppendArray: [...appendArrayMap['yAppendArray']],cAppendArray: [...appendArrayMap['yAppendArray']],});
-        BorrowedFieldsWithBounds._fromSuppliedValue(diplomatRuntime.internalConstructor, this.#bounds2)._writeToArrayBuffer(arrayBuffer, offset + 48, functionCleanupArena, {aAppendArray: [...appendArrayMap['zAppendArray']],bAppendArray: [...appendArrayMap['zAppendArray']],cAppendArray: [...appendArrayMap['zAppendArray']],});
+        BorrowedFields._fromSuppliedValue(diplomatRuntime.internalConstructor, this.#fields)._writeToArrayBuffer(offset + 0, functionCleanupArena, {aAppendArray: [...appendArrayMap['xAppendArray']],});
+        BorrowedFieldsWithBounds._fromSuppliedValue(diplomatRuntime.internalConstructor, this.#bounds)._writeToArrayBuffer(offset + 24, functionCleanupArena, {aAppendArray: [...appendArrayMap['xAppendArray']],bAppendArray: [...appendArrayMap['yAppendArray']],cAppendArray: [...appendArrayMap['yAppendArray']],});
+        BorrowedFieldsWithBounds._fromSuppliedValue(diplomatRuntime.internalConstructor, this.#bounds2)._writeToArrayBuffer(offset + 48, functionCleanupArena, {aAppendArray: [...appendArrayMap['zAppendArray']],bAppendArray: [...appendArrayMap['zAppendArray']],cAppendArray: [...appendArrayMap['zAppendArray']],});
     }
 
     static _fromFFI(internalConstructor, ptr, xEdges, yEdges, zEdges) {

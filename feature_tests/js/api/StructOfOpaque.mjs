@@ -57,7 +57,7 @@ export class StructOfOpaque {
         appendArrayMap
     ) {
 
-        this._writeToArrayBuffer(wasm.memory.buffer, dst, functionCleanupArena, appendArrayMap);
+        this._writeToArrayBuffer(dst, functionCleanupArena, appendArrayMap);
 
         return dst;
     }
@@ -84,13 +84,12 @@ export class StructOfOpaque {
     }
 
     _writeToArrayBuffer(
-        arrayBuffer,
         offset,
         functionCleanupArena,
         appendArrayMap
     ) {
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 0, this.#i instanceof Opaque ? this.#i.ffiValue : typeError('this.#i', 'Opaque'), Uint32Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 4, this.#j instanceof OpaqueMut ? this.#j.ffiValue : typeError('this.#j', 'OpaqueMut'), Uint32Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 0, this.#i instanceof Opaque ? this.#i.ffiValue : typeError('this.#i', 'Opaque'), Uint32Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 4, this.#j instanceof OpaqueMut ? this.#j.ffiValue : typeError('this.#j', 'OpaqueMut'), Uint32Array);
     }
 
     static _fromFFI(internalConstructor, ptr, aEdges) {

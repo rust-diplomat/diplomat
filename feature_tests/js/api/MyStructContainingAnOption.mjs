@@ -54,7 +54,7 @@ export class MyStructContainingAnOption {
         appendArrayMap
     ) {
 
-        this._writeToArrayBuffer(wasm.memory.buffer, dst, functionCleanupArena, appendArrayMap);
+        this._writeToArrayBuffer(dst, functionCleanupArena, appendArrayMap);
 
         return dst;
     }
@@ -81,13 +81,12 @@ export class MyStructContainingAnOption {
     }
 
     _writeToArrayBuffer(
-        arrayBuffer,
         offset,
         functionCleanupArena,
         appendArrayMap
     ) {
-        diplomatRuntime.writeOptionToArrayBuffer(arrayBuffer, offset + 0, this.#a, 32, 8, (arrayBuffer, offset, jsValue) => MyStruct._fromSuppliedValue(diplomatRuntime.internalConstructor, jsValue)._writeToArrayBuffer(arrayBuffer, offset + 0, functionCleanupArena, {}));
-        diplomatRuntime.writeOptionToArrayBuffer(arrayBuffer, offset + 40, this.#b, 4, 4, (arrayBuffer, offset, jsValue) => diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 0, new DefaultEnum(jsValue).ffiValue, Int32Array));
+        diplomatRuntime.writeOptionToArrayBuffer(wasm, offset + 0, this.#a, 32, 8, (offset, jsValue) => MyStruct._fromSuppliedValue(diplomatRuntime.internalConstructor, jsValue)._writeToArrayBuffer(offset + 0, functionCleanupArena, {}));
+        diplomatRuntime.writeOptionToArrayBuffer(wasm, offset + 40, this.#b, 4, 4, (offset, jsValue) => diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 0, new DefaultEnum(jsValue).ffiValue, Int32Array));
     }
 
     // This struct contains borrowed fields, so this takes in a list of

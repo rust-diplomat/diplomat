@@ -96,7 +96,7 @@ export class BigStructWithStuff {
         appendArrayMap
     ) {
 
-        this._writeToArrayBuffer(wasm.memory.buffer, dst, functionCleanupArena, appendArrayMap);
+        this._writeToArrayBuffer(dst, functionCleanupArena, appendArrayMap);
 
         return dst;
     }
@@ -123,16 +123,15 @@ export class BigStructWithStuff {
     }
 
     _writeToArrayBuffer(
-        arrayBuffer,
         offset,
         functionCleanupArena,
         appendArrayMap
     ) {
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 0, this.#first, Uint8Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 2, this.#second, Uint16Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 4, this.#third, Uint16Array);
-        ScalarPairWithPadding._fromSuppliedValue(diplomatRuntime.internalConstructor, this.#fourth)._writeToArrayBuffer(arrayBuffer, offset + 8, functionCleanupArena, {});
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 16, this.#fifth, Uint8Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 0, this.#first, Uint8Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 2, this.#second, Uint16Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 4, this.#third, Uint16Array);
+        ScalarPairWithPadding._fromSuppliedValue(diplomatRuntime.internalConstructor, this.#fourth)._writeToArrayBuffer(offset + 8, functionCleanupArena, {});
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 16, this.#fifth, Uint8Array);
     }
 
     // This struct contains borrowed fields, so this takes in a list of

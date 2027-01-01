@@ -63,12 +63,11 @@ export class RenamedTestMacroStruct {
     }
 
     _writeToArrayBuffer(
-        arrayBuffer,
         offset,
         functionCleanupArena,
         appendArrayMap
     ) {
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 0, this.#a, Uint32Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 0, this.#a, Uint32Array);
     }
 
     // This struct contains borrowed fields, so this takes in a list of

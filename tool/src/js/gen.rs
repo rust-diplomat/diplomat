@@ -757,7 +757,7 @@ pub(super) struct FieldInfo<'info, P: hir::TyPosition> {
     c_to_js: Cow<'info, str>,
     /// Because all structs are created in WebAssembly as pointers, we need to be able to de-reference those pointers. This is an expression for taking a given pointer and returning JS.
     c_to_js_deref: Cow<'info, str>,
-    /// A version of js_to_c that writes the struct field to an arraybuffer `arrayBuffer` at offset `offset`
+    /// A version of js_to_c that writes the struct field to `wasm.memory.buffer` at offset `offset`
     js_to_c_write: String,
     /// Used in `get _fieldsForLifetime...` fields, which themselves are used in [`display_lifetime_edge`].
     maybe_struct_borrow_info: Option<StructBorrowInfo<'info>>,

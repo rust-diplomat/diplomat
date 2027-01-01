@@ -46,3 +46,13 @@ test("Sliceable Opaque Optional", (t) => {
   let arr = [new MyString("A"), null, new MyString("C")];
   t.is(MyString.optionalSliceOfOpaques(arr), `Some(MyString("A")) None Some(MyString("C")) `)
 });
+
+test("String List across Wasm memory growth", (t) => {
+  const hugeUtf8 = "a".repeat(4_000_000) + "z";
+  const fromUtf8 = MyString.newFromFirst([hugeUtf8, "b".repeat(4_000_000)]);
+  t.is(fromUtf8.str, hugeUtf8);
+
+  const hugeUtf16 = "c".repeat(4_000_000) + "w";
+  const fromUtf16 = MyString.newFromUtf16([hugeUtf16, "d".repeat(4_000_000)]);
+  t.is(fromUtf16.str, hugeUtf16);
+});

@@ -103,6 +103,14 @@ test("Passing struct self with slice", t => {
     t.is(s.returnLast(), "g");
 });
 
+test("Passing struct self with slice across Wasm memory growth", t => {
+    const s = new StructWithSlices({
+        first: "a".repeat(4_000_000) + "z",
+        second: [1, 2, 3]
+    });
+    t.is(s.returnLast(), "z");
+});
+
 test("Utf16Wrap writeTo and writeChars", t => {
     const w = new Utf16Wrap("Hello 𐐷!");
     t.is(w.writeTo(), "Hello 𐐷!");

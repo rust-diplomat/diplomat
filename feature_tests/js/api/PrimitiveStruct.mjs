@@ -104,7 +104,7 @@ export class PrimitiveStruct {
         appendArrayMap
     ) {
 
-        this._writeToArrayBuffer(wasm.memory.buffer, dst, functionCleanupArena, appendArrayMap);
+        this._writeToArrayBuffer(dst, functionCleanupArena, appendArrayMap);
 
         return dst;
     }
@@ -131,17 +131,16 @@ export class PrimitiveStruct {
     }
 
     _writeToArrayBuffer(
-        arrayBuffer,
         offset,
         functionCleanupArena,
         appendArrayMap
     ) {
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 0, this.#x, Float32Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 4, this.#a, Uint8Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 8, this.#b, Uint32Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 16, this.#c, BigInt64Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 24, this.#d, Int32Array);
-        diplomatRuntime.writeToArrayBuffer(arrayBuffer, offset + 28, this.#e, Uint8Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 0, this.#x, Float32Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 4, this.#a, Uint8Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 8, this.#b, Uint32Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 16, this.#c, BigInt64Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 24, this.#d, Int32Array);
+        diplomatRuntime.writeToArrayBuffer(wasm.memory.buffer, offset + 28, this.#e, Uint8Array);
     }
 
     // This struct contains borrowed fields, so this takes in a list of
