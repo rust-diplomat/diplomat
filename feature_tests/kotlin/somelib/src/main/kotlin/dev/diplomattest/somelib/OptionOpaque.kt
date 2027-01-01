@@ -20,6 +20,7 @@ internal interface OptionOpaqueLib: Library {
     fun OptionOpaque_returns_some_self(handle: Pointer): Pointer?
     fun OptionOpaque_assert_integer(handle: Pointer, i: Int): Unit
     fun OptionOpaque_option_opaque_argument(arg: Pointer?): Byte
+    fun OptionOpaque_option_enum_argument(arg: OptionInt): OptionInt
     fun OptionOpaque_accepts_option_u8(arg: OptionFFIUint8, sentinel: FFIUint8): OptionFFIUint8
     fun OptionOpaque_accepts_option_enum(arg: OptionInt, sentinel: FFIUint8): OptionInt
     fun OptionOpaque_accepts_borrowing_option_struct(arg: BorrowingOptionStructNative): Unit
@@ -103,21 +104,30 @@ class OptionOpaque internal constructor (
         }
         @JvmStatic
         
-        fun optionOpaqueArgument(arg: OptionOpaque?): Boolean {
+        fun optionOpaqueArgument(arg: OptionOpaque? = null): Boolean {
             
             val returnVal = lib.OptionOpaque_option_opaque_argument(arg?.handle);
             return (returnVal > 0)
         }
         @JvmStatic
         
-        fun acceptsOptionU8(arg: UByte?, sentinel: UByte): UByte? {
+        fun optionEnumArgument(arg: OptionEnum? = null): OptionEnum? {
+            
+            val returnVal = lib.OptionOpaque_option_enum_argument(arg?.let { OptionInt.some(it.toNative()) } ?: OptionInt.none());
+            
+            val intermediateOption = returnVal.option() ?: return null
+            return OptionEnum.fromNative(intermediateOption)
+        }
+        @JvmStatic
+        
+        fun acceptsOptionU8(arg: UByte? = null, sentinel: UByte): UByte? {
             
             val returnVal = lib.OptionOpaque_accepts_option_u8(arg?.let { OptionFFIUint8.some(FFIUint8(it)) } ?: OptionFFIUint8.none(), FFIUint8(sentinel));
             return returnVal.option()?.toUByte()
         }
         @JvmStatic
         
-        fun acceptsOptionEnum(arg: OptionEnum?, sentinel: UByte): OptionEnum? {
+        fun acceptsOptionEnum(arg: OptionEnum? = null, sentinel: UByte): OptionEnum? {
             
             val returnVal = lib.OptionOpaque_accepts_option_enum(arg?.let { OptionInt.some(it.toNative()) } ?: OptionInt.none(), FFIUint8(sentinel));
             
@@ -134,7 +144,7 @@ class OptionOpaque internal constructor (
         }
         @JvmStatic
         
-        fun acceptsMultipleOptionEnum(sentinel1: UByte, arg1: OptionEnum?, arg2: OptionEnum?, arg3: OptionEnum?, sentinel2: UByte): OptionEnum? {
+        fun acceptsMultipleOptionEnum(sentinel1: UByte, arg1: OptionEnum? = null, arg2: OptionEnum? = null, arg3: OptionEnum? = null, sentinel2: UByte): OptionEnum? {
             
             val returnVal = lib.OptionOpaque_accepts_multiple_option_enum(FFIUint8(sentinel1), arg1?.let { OptionInt.some(it.toNative()) } ?: OptionInt.none(), arg2?.let { OptionInt.some(it.toNative()) } ?: OptionInt.none(), arg3?.let { OptionInt.some(it.toNative()) } ?: OptionInt.none(), FFIUint8(sentinel2));
             
@@ -143,7 +153,7 @@ class OptionOpaque internal constructor (
         }
         @JvmStatic
         
-        fun acceptsOptionInputStruct(arg: OptionInputStruct?, sentinel: UByte): OptionInputStruct? {
+        fun acceptsOptionInputStruct(arg: OptionInputStruct? = null, sentinel: UByte): OptionInputStruct? {
             
             val returnVal = lib.OptionOpaque_accepts_option_input_struct(arg?.let { OptionOptionInputStructNative.some(it.toNative()) } ?: OptionOptionInputStructNative.none(), FFIUint8(sentinel));
             

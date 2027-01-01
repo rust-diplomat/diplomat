@@ -58,7 +58,7 @@ class Foo internal constructor (
         }
         @JvmStatic
         
-        fun newOpt(x: String?): Foo? {
+        fun newOpt(x: String? = null): Foo? {
             // This lifetime edge depends on lifetimes: 'a
             val aEdges: MutableList<Any> = mutableListOf();
             val xSliceMemory = x?.let { PrimitiveArrayTools.borrowUtf8(it).into(listOf(aEdges)) }

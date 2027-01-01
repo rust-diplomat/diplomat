@@ -61,4 +61,22 @@ class OptionOpaqueTest {
         assertNotNull(fooOpt)
         assertEquals(fooOpt.asReturning().bytes, "borrowed optional")
     }
+
+    @Test
+    fun testOptionalParamsDefaultToNull() {
+        assertNull(Foo.newOpt())
+        assert(!OptionOpaque.optionOpaqueArgument())
+        assert(OptionOpaque.optionEnumArgument() == null)
+        assertNull(OptionOpaque.acceptsOptionU8(sentinel = 123.toUByte()))
+
+        val inner = OptionInputStruct.newFromParts(b = 7)
+        assertNull(inner.a)
+        assertEquals(inner.b, 7)
+        assertNull(inner.c)
+    }
+
+    @Test
+    fun testDefaultValue() {
+        assertEquals(MyString.new_().getStr(), "T")
+    }
 }

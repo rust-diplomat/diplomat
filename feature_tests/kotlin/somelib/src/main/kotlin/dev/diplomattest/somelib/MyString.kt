@@ -47,7 +47,7 @@ class MyString internal constructor (
         internal val lib: MyStringLib = Native.load("diplomat_feature_tests", libClass)
         @JvmStatic
         
-        fun new_(v: String): MyString {
+        fun new_(v: String = "T"): MyString {
             val vSliceMemory = PrimitiveArrayTools.borrowUtf8(v)
             
             val returnVal = lib.MyString_new(vSliceMemory.slice);
